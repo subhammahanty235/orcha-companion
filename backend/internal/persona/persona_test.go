@@ -3,6 +3,7 @@ package persona
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/subhammahanty235/orcha-companion/backend/internal/ai"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/companion"
@@ -89,5 +90,62 @@ func TestFitHistoryKeepsStartUntilOverflow(t *testing.T) {
 	huge := []Turn{{ID: 1, Message: ai.Message{Role: ai.RoleUser, Content: strings.Repeat("y", 10000)}}}
 	if w, _ := FitHistory(huge, 100, 0); len(w) != 1 {
 		t.Fatal("dropped the newest message")
+	}
+}
+
+func TestCompactTimeLine(t *testing.T) {
+	at := func(hhmm string) time.Time {
+		v, err := time.ParseInLocation("2006-01-02 15:04", "2026-11-10 "+hhmm, time.UTC) // a Tuesday
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	cases := map[string]string{
+		"00:00": "time: tue 00:00, late night",
+		"04:59": "time: tue 04:59, late night",
+		"05:00": "time: tue 05:00, early morning",
+		"07:59": "time: tue 07:59, early morning",
+		"08:00": "time: tue 08:00, morning",
+		"11:59": "time: tue 11:59, morning",
+		"12:00": "time: tue 12:00, afternoon",
+		"16:59": "time: tue 16:59, afternoon",
+		"17:00": "time: tue 17:00, evening",
+		"20:59": "time: tue 20:59, evening",
+		"21:00": "time: tue 21:00, night",
+		"23:59": "time: tue 23:59, night",
+	}
+	for hhmm, want := range cases {
+		if got := Context(StyleCompact, Input{Now: at(hhmm), Timezone: "UTC"}); got != want {
+			t.Errorf("%s: got %q, want %q", hhmm, got, want)
+		}
+	}
+	// The user's time zone, crossing midnight: 20:00 UTC Tuesday is 01:30
+	// Wednesday in Kolkata.
+	if got := Context(StyleCompact, Input{Now: at("20:00"), Timezone: "Asia/Kolkata"}); got != "time: wed 01:30, late night" {
+		t.Errorf("Kolkata: %q", got)
+	}
+	// An unknown time zone falls back to UTC.
+	if got := Context(StyleCompact, Input{Now: at("15:23"), Timezone: "Mars/Olympus"}); got != "time: tue 15:23, afternoon" {
+		t.Errorf("fallback: %q", got)
+	}
+	// No time, no line.
+	if got := Context(StyleCompact, Input{}); got != "" {
+		t.Errorf("zero Now: %q", got)
+	}
+}
+
+func TestCompactContextOrderAndNoEmptyState(t *testing.T) {
+	now := time.Date(2026, 11, 10, 15, 23, 0, 0, time.UTC)
+	in := Input{Now: now, Timezone: "UTC", CareMode: true,
+		Presence: "In your simulated routine you were on a short break and are back now.",
+		Memories: []memory.Memory{{Content: "User's sister is Priya."}}}
+	want := "time: tue 15:23, afternoon\nstate: back from a short break\nfacts: User's sister is Priya\nmood: soft and caring, he shared something serious"
+	if got := Context(StyleCompact, in); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	in.Presence = "Some presence note the compact style has no short form for."
+	if got := Context(StyleCompact, in); strings.Contains(got, "state:") {
+		t.Errorf("empty state line sent: %q", got)
 	}
 }

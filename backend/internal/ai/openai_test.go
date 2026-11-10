@@ -27,12 +27,12 @@ func TestOpenAIStreaming(t *testing.T) {
 	if err != nil || out != "heyy you" {
 		t.Fatalf("Collect = %q, %v", out, err)
 	}
-	// Context is a system message just before the newest user message.
+	// Context is a system message after the newest message.
 	roles := ""
 	for _, m := range got.Messages {
 		roles += m.Role[:1]
 	}
-	if roles != "suasu" || got.Messages[3].Content != "C" || !got.Stream {
+	if roles != "suaus" || got.Messages[4].Content != "C" || !got.Stream {
 		t.Fatalf("request messages = %+v", got.Messages)
 	}
 }
@@ -107,5 +107,25 @@ func TestAnthropicParamsDropLeadingAssistant(t *testing.T) {
 	}
 	if n := len(params.Messages[2].OfUser.Content); n != 2 {
 		t.Fatalf("last user turn should carry context + text, got %d blocks", n)
+	}
+}
+
+func TestBuildMessagesPutsContextLast(t *testing.T) {
+	req := ChatRequest{System: "name: riya", Context: "time: tue 15:23, afternoon",
+		Messages: []Message{{Role: RoleUser, Content: "hi"}, {Role: RoleAssistant, Content: "heyy"}, {Role: RoleUser, Content: "lunch?"}}}
+	got := buildMessages(req)
+	want := []oaMessage{{"system", "name: riya"}, {"user", "hi"}, {"assistant", "heyy"}, {"user", "lunch?"}, {"system", "time: tue 15:23, afternoon"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("got %v\nwant %v", got, want)
+	}
+	// An unprompted message ends with the app note; the context still comes last.
+	req.Messages = append(req.Messages, Message{Role: RoleUser, Content: "[App note, not from the user: ...]"})
+	if got := buildMessages(req); got[len(got)-1].Content != req.Context || got[len(got)-2].Content != "[App note, not from the user: ...]" {
+		t.Fatalf("unprompted order: %v", got)
+	}
+	// No context: nothing extra.
+	req.Context = ""
+	if got := buildMessages(req); len(got) != 5 || got[len(got)-1].Role != "user" {
+		t.Fatalf("without context: %v", got)
 	}
 }

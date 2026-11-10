@@ -17,9 +17,10 @@ Two models are involved:
 **Fine-tune status (2026-11-10):** run 9 from `orcha-comparison` is on the VM
 as `orcha-run9-Q4_K_M.gguf` (user testing only, behind the tunnel). Trained
 on: the one-line persona (incl. `facts:`), `mood:` hints, English/Hinglish
-texting, support mode and safety replies, at temperature 0.5. **Not trained
-on yet:** `state:`, `dates:`, `relationship: friends only`, messages she sends
-on her own, and the utility tasks (keep `AI_UTILITY_*` on a larger model).
+texting, support mode and safety replies, at temperature 0.5. Run 10 (in
+training) adds the `time:`, `state:` and `dates:` context lines. **Not trained
+on yet:** `relationship: friends only`, messages she sends on her own, and the
+utility tasks (keep `AI_UTILITY_*` on a larger model).
 Safety replies are unreliable (it gave sleeping-pill numbers in testing), so
 the code safety layer must run before it.
 
@@ -31,10 +32,11 @@ notes, summary prompt), `backend/internal/memory/extract.go` (extraction prompt)
 
 ## 1. Request shape
 
-Every chat request is: system prompt, then a context block (time, her
-simulated state, dates, memories, summary, care mode), then the history
-window, then the latest user turn. The context block changes every turn and
-is sent separately from the cached system prompt.
+Every chat request is: system prompt, the history window, the newest message,
+and then the per-turn context block (time, her simulated state, dates,
+memories, care mode). The context block changes every turn, is never stored
+in history and is always last, so the prompt cache still covers everything
+before it.
 
 ### Compact style (fine-tune)
 
@@ -46,10 +48,24 @@ name: riya | age: 24 | nature: playful, confident, romantic | language: hinglish
 
 Optional `| relationship: friends only`.
 
-Context lines the model must understand (each optional, one per line):
+Context block: a second **system message placed after the newest message**
+(the very last message of the request, just before her reply). For an
+unprompted message that newest message is the `[App note ...]` turn, so the
+context comes after the note. This matches the training data
+(`orcha-comparison/docs/style-guide.md` section 1, "Context block"). One line
+per key, in this order, each only when it has a value:
+
+```
+time: tue 15:23, afternoon
+state: just woke up, sleepy
+dates: tomorrow (thu 12 nov) - user has a job interview at zomato
+facts: user's sister is priya; user works night shifts
+mood: soft and caring, he shared something serious
+```
 
 | Line | Example | Since |
 | --- | --- | --- |
+| `time:` | Always sent. User's local day (`mon`..`sun`), 24h time, part of day: `late night` 0-4, `early morning` 5-7, `morning` 8-11, `afternoon` 12-16, `evening` 17-20, `night` 21-23. Meals, greetings and plans should match the clock; she doesn't recite it. | Run 10 |
 | `state:` | `state: late night, winding down` · `state: just woke up, sleepy` · `state: back from a short break` | Daily Rhythm |
 | `dates:` | `dates: tomorrow (thu 12 nov) - user has a job interview at zomato; today - the user's birthday (turning 31)` | Important dates |
 | `facts:` | `facts: user's sister is priya; user works night shifts` | Memory |

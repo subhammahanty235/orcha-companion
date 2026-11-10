@@ -42,20 +42,22 @@ type oaRequest struct {
 	Stream      bool        `json:"stream,omitempty"`
 }
 
-// buildMessages places System first and Context as a system message just
-// before the newest user message. The Orcha fine-tune was trained with mood
-// hints in exactly that position, and it keeps the history prefix stable for
-// llama-server's prompt cache.
+// buildMessages places System first and Context as a system message after
+// the newest message, so it is the very last thing before her reply. The
+// Orcha fine-tune was trained with its context block (time, state, dates,
+// facts, mood) between the user's message and her reply. The prompt cache
+// still hits: the context is never stored in history, so everything before
+// it is the same prefix as last turn plus the new messages.
 func buildMessages(req ChatRequest) []oaMessage {
 	out := make([]oaMessage, 0, len(req.Messages)+2)
 	if req.System != "" {
 		out = append(out, oaMessage{"system", req.System})
 	}
-	for i, m := range req.Messages {
-		if i == len(req.Messages)-1 && req.Context != "" {
-			out = append(out, oaMessage{"system", req.Context})
-		}
+	for _, m := range req.Messages {
 		out = append(out, oaMessage{string(m.Role), m.Content})
+	}
+	if req.Context != "" {
+		out = append(out, oaMessage{"system", req.Context})
 	}
 	return out
 }

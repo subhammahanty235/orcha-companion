@@ -289,10 +289,17 @@ func compactSystem(in Input) string {
 	return strings.Join(parts, " | ")
 }
 
+// compactContext is the per-turn context block of the Orcha fine-tune
+// (orcha-comparison/docs/style-guide.md section 1, "Context block"): one
+// line per key, in the order time, state, dates, facts, mood, each only when
+// it has a value.
 func compactContext(in Input) string {
 	var parts []string
-	if in.Presence != "" {
-		parts = append(parts, "state: "+compactPresence(in.Presence))
+	if !in.Now.IsZero() {
+		parts = append(parts, compactTime(in.Now, in.Timezone))
+	}
+	if state := compactPresence(in.Presence); state != "" {
+		parts = append(parts, "state: "+state)
 	}
 	if len(in.Moments) > 0 {
 		dates := make([]string, 0, len(in.Moments))
@@ -376,7 +383,36 @@ func tokens(ms []Turn) int {
 	return n
 }
 
-// compactPresence shortens a presence note for the compact prompt.
+// compactTime is the "time:" line: the user's local day, 24h time and part
+// of the day, e.g. "time: tue 15:23, afternoon".
+func compactTime(now time.Time, tz string) string {
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		loc = time.UTC
+	}
+	t := now.In(loc)
+	return fmt.Sprintf("time: %s %s, %s", strings.ToLower(t.Format("Mon")), t.Format("15:04"), partOfDay(t.Hour()))
+}
+
+// partOfDay names the hour the way the fine-tune was trained.
+func partOfDay(h int) string {
+	switch {
+	case h <= 4:
+		return "late night"
+	case h <= 7:
+		return "early morning"
+	case h <= 11:
+		return "morning"
+	case h <= 16:
+		return "afternoon"
+	case h <= 20:
+		return "evening"
+	}
+	return "night"
+}
+
+// compactPresence shortens a presence note for the compact prompt ("" when
+// it is not one it knows, so no empty state line is sent).
 func compactPresence(p string) string {
 	switch {
 	case strings.Contains(p, "woke you"):
