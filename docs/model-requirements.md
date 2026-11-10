@@ -14,6 +14,15 @@ Two models are involved:
   extraction (JSON) and rolling summaries. A small fine-tune that can't
   produce reliable JSON should not be used here.
 
+**Fine-tune status (2026-11-10):** run 9 from `orcha-comparison` is on the VM
+as `orcha-run9-Q4_K_M.gguf` (user testing only, behind the tunnel). Trained
+on: the one-line persona (incl. `facts:`), `mood:` hints, English/Hinglish
+texting, support mode and safety replies, at temperature 0.5. **Not trained
+on yet:** `state:`, `dates:`, `relationship: friends only`, messages she sends
+on her own, and the utility tasks (keep `AI_UTILITY_*` on a larger model).
+Safety replies are unreliable (it gave sleeping-pill numbers in testing), so
+the code safety layer must run before it.
+
 Where the prompts live: `backend/internal/persona/persona.go` (system prompt
 and context), `backend/internal/conversation/background.go` (unprompted-message
 notes, summary prompt), `backend/internal/memory/extract.go` (extraction prompt).
@@ -183,3 +192,4 @@ Ordered by impact on the Daily Rhythm feature:
 
 The compact context with all lines must still fit the 2048-token context of
 the current VM model; budget is computed in `persona.FitHistory`.
+
