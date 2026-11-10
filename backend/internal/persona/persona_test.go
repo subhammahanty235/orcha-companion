@@ -1,0 +1,93 @@
+package persona
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/subhammahanty235/orcha-companion/backend/internal/ai"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/companion"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/memory"
+)
+
+func testCompanion() *companion.Companion {
+	return &companion.Companion{Name: "Riya", Age: 23, Biography: "A designer from Pune.",
+		Personality: companion.Personality{
+			Traits:             companion.Traits{ShyConfident: 80, SeriousPlayful: 90, CalmEnergetic: 50, RomanticCasual: 10, AffectionateIndependent: 50, HumorousReserved: 50, IntrovertedExtroverted: 50},
+			CommunicationStyle: "texting", Language: "mirror", PetName: "jaan"},
+		Relationship: companion.Relationship{Mode: "romantic", ChatFrequency: "regular"}}
+}
+
+func TestCompactMatchesFineTuneFormat(t *testing.T) {
+	got := System(StyleCompact, Input{Companion: testCompanion(), UserName: "Aman"})
+	want := "name: riya | age: 23 | nature: playful, romantic, confident | language: both | pet_name: jaan | user_name: aman"
+	if got != want {
+		t.Fatalf("compact system =\n%s\nwant\n%s", got, want)
+	}
+	c := testCompanion()
+	c.Relationship.Mode = "friendly"
+	if got := System(StyleCompact, Input{Companion: c, UserName: "Aman"}); !strings.Contains(got, "pet_name: none") ||
+		!strings.Contains(got, "relationship: friends only") {
+		t.Fatalf("friendly compact system = %s", got)
+	}
+}
+
+func TestRichSystemIsStableAndHonest(t *testing.T) {
+	in := Input{Companion: testCompanion(), UserName: "Aman",
+		Memories: []memory.Memory{{Content: "User's sister is Priya."}}}
+	sys := System(StyleRich, in)
+	for _, want := range []string{"You are Riya", "AI companion, not a human", "never invent", "\"jaan\"", "non-explicit"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("rich system prompt missing %q", want)
+		}
+	}
+	// Memories belong in the per-turn context, not the cached system prompt.
+	if strings.Contains(sys, "Priya") {
+		t.Error("memories leaked into the stable system prompt")
+	}
+	if !strings.Contains(Context(StyleRich, in), "Priya") {
+		t.Error("memories missing from context")
+	}
+}
+
+func turns(n, size int) []Turn {
+	out := make([]Turn, n)
+	for i := range out {
+		role := ai.RoleUser
+		if i%2 == 1 {
+			role = ai.RoleAssistant
+		}
+		out[i] = Turn{ID: int64(i + 1), Message: ai.Message{Role: role, Content: strings.Repeat("x", size)}}
+	}
+	return out
+}
+
+func TestFitHistoryKeepsStartUntilOverflow(t *testing.T) {
+	// Each message is ~34 tokens; budget fits ~29 messages.
+	budget := 1000
+	all := turns(60, 90)
+
+	w, start := FitHistory(all[:10], budget, 0)
+	if len(w) != 10 || start != 1 {
+		t.Fatalf("short history: got %d messages, start %d", len(w), start)
+	}
+	// Grows without moving the start while it fits.
+	w, start2 := FitHistory(all[:25], budget, start)
+	if start2 != start || len(w) != 25 {
+		t.Fatalf("start moved before overflow: %d -> %d (%d msgs)", start, start2, len(w))
+	}
+	// Overflow: jumps forward to ~60% of the budget, not by one message.
+	w, start3 := FitHistory(all[:40], budget, start2)
+	if start3 <= start2 || tokens(all[start3-1:40]) > budget*6/10+40 {
+		t.Fatalf("overflow jump wrong: start %d, %d msgs", start3, len(w))
+	}
+	// The next few turns keep the new start (stable prefix for caching).
+	_, start4 := FitHistory(all[:44], budget, start3)
+	if start4 != start3 {
+		t.Fatalf("start not stable after jump: %d -> %d", start3, start4)
+	}
+	// The newest message is always kept, even if it alone is too big.
+	huge := []Turn{{ID: 1, Message: ai.Message{Role: ai.RoleUser, Content: strings.Repeat("y", 10000)}}}
+	if w, _ := FitHistory(huge, 100, 0); len(w) != 1 {
+		t.Fatal("dropped the newest message")
+	}
+}
