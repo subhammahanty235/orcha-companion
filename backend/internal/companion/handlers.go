@@ -1,0 +1,80 @@
+package companion
+
+import (
+	"net/http"
+
+	"github.com/subhammahanty235/orcha-companion/backend/internal/auth"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/httpx"
+)
+
+// Handlers exposes /api/companion.
+type Handlers struct{ Store *Store }
+
+func respond(w http.ResponseWriter, r *http.Request, status int, c *Companion, err error) {
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	httpx.JSON(w, status, map[string]any{"companion": c})
+}
+
+// Create handles POST /api/companion.
+func (h *Handlers) Create(w http.ResponseWriter, r *http.Request) {
+	var in CreateInput
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	c, err := h.Store.Create(r.Context(), auth.UserFrom(r.Context()).ID, in)
+	respond(w, r, http.StatusCreated, c, err)
+}
+
+// Get handles GET /api/companion.
+func (h *Handlers) Get(w http.ResponseWriter, r *http.Request) {
+	c, err := h.Store.Get(r.Context(), auth.UserFrom(r.Context()).ID)
+	respond(w, r, http.StatusOK, c, err)
+}
+
+// UpdateIdentity handles PATCH /api/companion.
+func (h *Handlers) UpdateIdentity(w http.ResponseWriter, r *http.Request) {
+	var in Identity
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	c, err := h.Store.UpdateIdentity(r.Context(), auth.UserFrom(r.Context()).ID, in)
+	respond(w, r, http.StatusOK, c, err)
+}
+
+// UpdateAppearance handles PATCH /api/companion/appearance.
+func (h *Handlers) UpdateAppearance(w http.ResponseWriter, r *http.Request) {
+	var in Appearance
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	c, err := h.Store.UpdateAppearance(r.Context(), auth.UserFrom(r.Context()).ID, in)
+	respond(w, r, http.StatusOK, c, err)
+}
+
+// UpdatePersonality handles PATCH /api/companion/personality.
+func (h *Handlers) UpdatePersonality(w http.ResponseWriter, r *http.Request) {
+	var in Personality
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	c, err := h.Store.UpdatePersonality(r.Context(), auth.UserFrom(r.Context()).ID, in)
+	respond(w, r, http.StatusOK, c, err)
+}
+
+// UpdateRelationship handles PATCH /api/companion/preferences.
+func (h *Handlers) UpdateRelationship(w http.ResponseWriter, r *http.Request) {
+	var in Relationship
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	c, err := h.Store.UpdateRelationship(r.Context(), auth.UserFrom(r.Context()).ID, in)
+	respond(w, r, http.StatusOK, c, err)
+}
