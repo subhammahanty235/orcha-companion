@@ -1,0 +1,115 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, errorMessage } from "@/lib/api";
+import { PRESENCE } from "@/lib/presence";
+import type { AIStatus, Availability, Companion } from "@/types";
+
+/** What the small status dot shows. */
+export type BadgeStatus = "online" | "busy" | "away" | "resting" | "sleeping" | "offline";
+
+type CompanionValue = {
+  companion: Companion | null;
+  ai: AIStatus | null;
+  error: string | null;
+  setCompanion: (c: Companion) => void;
+  reload: () => Promise<void>;
+  /** True while she is replying; drives the availability indicator. */
+  replying: boolean;
+  setReplying: (v: boolean) => void;
+  /** Dot colour for avatar badges. */
+  availability: BadgeStatus;
+  availabilityLabel: string;
+  /** Her simulated state, as decided by the backend (null until loaded). */
+  presence: Availability | null;
+  setPresence: (a: Availability) => void;
+  refreshPresence: () => Promise<void>;
+};
+
+const Ctx = createContext<CompanionValue | null>(null);
+
+export function CompanionProvider({ children }: { children: ReactNode }) {
+  const [companion, setCompanion] = useState<Companion | null>(null);
+  const [ai, setAI] = useState<AIStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [replying, setReplying] = useState(false);
+  const [presence, setPresence] = useState<Availability | null>(null);
+  const wasReplying = useRef(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const [c, conv] = await Promise.all([api.companion.get(), api.conversation.get()]);
+      setCompanion(c);
+      setAI(conv.ai);
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    // Load the companion once for the whole app shell.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reload();
+  }, [reload]);
+
+  const refreshPresence = useCallback(async () => {
+    try {
+      setPresence(await api.availability.get());
+    } catch {
+      // Keep the last known state; the next poll tries again.
+    }
+  }, []);
+
+  // The backend decides transitions; poll it, and check right away when the
+  // tab comes back or a reply finishes (chatting can bend her routine).
+  useEffect(() => {
+    if (!companion) return;
+    // Fetches from the backend; state is set when the response arrives.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refreshPresence();
+    const tick = () => document.visibilityState === "visible" && void refreshPresence();
+    const id = window.setInterval(tick, 60_000);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", tick);
+    };
+  }, [companion, refreshPresence]);
+  useEffect(() => {
+    if (wasReplying.current && !replying) void refreshPresence();
+    wasReplying.current = replying;
+  }, [replying, refreshPresence]);
+
+  const value = useMemo<CompanionValue>(() => {
+    const state = presence?.state ?? "available";
+    const availability: BadgeStatus = !ai?.configured
+      ? "offline"
+      : replying
+        ? "online"
+        : state === "available"
+          ? "online"
+          : state === "busy" || state === "away"
+            ? "away"
+            : state;
+    const availabilityLabel = !ai?.configured ? "Not connected" : replying ? "Typing…" : PRESENCE[state].label;
+    return {
+      companion, ai, error, setCompanion, reload, replying, setReplying, availability, availabilityLabel,
+      presence, setPresence, refreshPresence,
+    };
+  }, [companion, ai, error, reload, replying, presence, refreshPresence]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useCompanion() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useCompanion must be used inside CompanionProvider");
+  return ctx;
+}
+
+
+/** Like useCompanion, but returns null outside the app shell (e.g. onboarding, landing). */
+export function useCompanionMaybe() {
+  return useContext(Ctx);
+}
