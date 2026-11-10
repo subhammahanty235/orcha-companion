@@ -641,3 +641,38 @@ func TestImportantDates(t *testing.T) {
 		t.Fatalf("extracted yearly date not stored: %v", out["memories"])
 	}
 }
+
+func TestRepeatedReplyIsRegenerated(t *testing.T) {
+	e := setup(t, true)
+	u := e.register(t)
+	u.do("POST", "/api/companion", companionPayload())
+	e.provider.reply = func(ai.ChatRequest) ([]string, error) { return []string{"good night. talk tomorrow"}, nil }
+	u.stream("/api/conversation/messages/stream", map[string]string{"content": "hi"})
+
+	// Next turn: the first try repeats her last reply, the second doesn't.
+	tries := 0
+	e.provider.reply = func(ai.ChatRequest) ([]string, error) {
+		tries++
+		if tries == 1 {
+			return []string{"Good night.  Talk tomorrow"}, nil
+		}
+		return []string{"wait it's only 6 lol"}, nil
+	}
+	_, evs := u.stream("/api/conversation/messages/stream", map[string]string{"content": "had lunch?"})
+	var names []string
+	for _, ev := range evs {
+		names = append(names, ev.name)
+	}
+	if got := strings.Join(names, ","); got != "user_message,reply_start,delta,reply_start,delta,reply_done" {
+		t.Fatalf("events = %s", got)
+	}
+	if tries != 2 {
+		t.Fatalf("tries = %d, want 2", tries)
+	}
+	// Only the second reply is stored.
+	_, page := u.do("GET", "/api/conversation/messages", nil)
+	msgs := page["messages"].([]any)
+	if len(msgs) != 4 || msgs[3].(map[string]any)["content"] != "wait it's only 6 lol" {
+		t.Fatalf("messages = %v", msgs)
+	}
+}

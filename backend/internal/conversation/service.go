@@ -332,23 +332,40 @@ func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversat
 		}
 	}
 
+	prev, err := s.recentReplies(ctx, user.ID, conv.ID)
+	if err != nil {
+		s.Log.Warn("load recent replies", "err", err)
+	}
+	name := s.namePrefix(ctx, user.ID)
 	gctx, cancel := context.WithTimeout(ctx, s.AI.Timeout)
 	defer cancel()
-	ch, err := s.Provider.GenerateResponse(gctx, req)
+	text, retried, err := distinctReply(prev, func(retry bool) (string, error) {
+		if retry {
+			// Clear the bubble that streamed the rejected reply.
+			reply.Content = ""
+			emit("reply_start", map[string]any{"message": reply})
+		}
+		ch, err := s.Provider.GenerateResponse(gctx, req)
+		if err != nil {
+			return "", err
+		}
+		var b strings.Builder
+		for c := range ch {
+			if c.Err != nil {
+				return "", c.Err
+			}
+			b.WriteString(c.Delta)
+			emit("delta", map[string]any{"id": reply.ID, "text": c.Delta})
+		}
+		return cleanReply(b.String(), name), nil
+	})
+	if retried {
+		s.Log.Info("regenerated a repeated reply", "message_id", reply.ID)
+	}
 	if err != nil {
 		fail(ai.KindOf(err), err)
 		return
 	}
-	var b strings.Builder
-	for c := range ch {
-		if c.Err != nil {
-			fail(ai.KindOf(c.Err), c.Err)
-			return
-		}
-		b.WriteString(c.Delta)
-		emit("delta", map[string]any{"id": reply.ID, "text": c.Delta})
-	}
-	text := cleanReply(b.String(), s.namePrefix(ctx, user.ID))
 	if text == "" {
 		fail(ai.KindEmpty, errors.New("empty reply"))
 		return

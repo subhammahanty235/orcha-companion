@@ -194,11 +194,21 @@ func (s *Service) generateUnprompted(ctx context.Context, userID, kind, occasion
 		return nil, err
 	}
 	req.Messages = append(req.Messages, ai.Message{Role: ai.RoleUser, Content: tmpl + noteSuffix})
-	text, err := ai.Collect(ctx, s.Provider, req)
+	prev, err := s.recentReplies(ctx, userID, conv.ID)
 	if err != nil {
 		return nil, err
 	}
-	text = cleanReply(text, s.namePrefix(ctx, userID))
+	name := s.namePrefix(ctx, userID)
+	text, retried, err := distinctReply(prev, func(bool) (string, error) {
+		t, err := ai.Collect(ctx, s.Provider, req)
+		return cleanReply(t, name), err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if retried {
+		s.Log.Info("regenerated a repeated unprompted message", "occasion", occasion)
+	}
 	if text == "" || persona.EstimateTokens(text) > 200 {
 		return nil, &ai.Error{Kind: ai.KindEmpty, Message: "unprompted message empty or too long"}
 	}
