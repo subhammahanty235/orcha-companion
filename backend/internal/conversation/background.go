@@ -1,0 +1,216 @@
+package conversation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/subhammahanty235/orcha-companion/backend/internal/ai"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/auth"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/persona"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/vault"
+)
+
+const summarySystem = `You keep a running summary of a long chat between a user and their AI companion.
+Update the summary with the new messages. Keep what matters for continuing the relationship: what the user shared,
+plans, ongoing topics, how they were feeling, things the two agreed on. Only include what is in the text; never add
+details. Write in third person ("The user..."), at most 180 words, plain prose, no headings.`
+
+// Summarizer folds messages that left the context window into the
+// conversation summary. It runs as a background job.
+type Summarizer struct {
+	Svc      *Service
+	Provider ai.Provider // utility provider
+}
+
+// Run implements jobs.Handler. Payload: {"user_id": "..."}.
+func (z *Summarizer) Run(ctx context.Context, payload json.RawMessage) error {
+	if z.Provider == nil {
+		return nil
+	}
+	var p struct {
+		UserID string `json:"user_id"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return err
+	}
+	db := z.Svc.DB
+	conv, err := Get(ctx, db, p.UserID)
+	if errors.Is(err, ErrNoConversation) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rows, err := db.Query(ctx, `SELECT id, sender_type, content_enc FROM messages
+		WHERE conversation_id = $1 AND id > $2 AND id < $3 AND status = 'complete'
+		  AND sender_type IN ('user', 'companion') AND kind IN ('chat', 'proactive', 'activity')
+		ORDER BY id LIMIT 150`, conv.ID, conv.SummaryThroughID, conv.ContextStartID)
+	if err != nil {
+		return err
+	}
+	type line struct {
+		ID     int64
+		Sender string
+		Text   string
+	}
+	v := z.Svc.Vault
+	lines, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (line, error) {
+		var l line
+		var enc []byte
+		if err := r.Scan(&l.ID, &l.Sender, &enc); err != nil {
+			return l, err
+		}
+		var err error
+		l.Text, err = v.Open(ctx, p.UserID, vault.Message, enc)
+		return l, err
+	})
+	if err != nil || len(lines) == 0 {
+		return err
+	}
+	summary, err := v.Open(ctx, p.UserID, vault.Summary, conv.SummaryEnc)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("CURRENT SUMMARY:\n")
+	if summary == "" {
+		b.WriteString("(empty)\n")
+	} else {
+		b.WriteString(summary + "\n")
+	}
+	b.WriteString("\nNEW MESSAGES:\n")
+	for _, l := range lines {
+		who := "User"
+		if l.Sender == "companion" {
+			who = "Companion"
+		}
+		b.WriteString(who + ": " + l.Text + "\n")
+	}
+	out, err := ai.Collect(ctx, z.Provider, ai.ChatRequest{System: summarySystem,
+		Messages: []ai.Message{{Role: ai.RoleUser, Content: b.String()}}, MaxTokens: 400})
+	if err != nil {
+		return err
+	}
+	enc, err := v.Seal(ctx, p.UserID, vault.Summary, strings.TrimSpace(out))
+	if err != nil {
+		return err
+	}
+	// Guard against a concurrent "clear conversation": only write if the
+	// summary has not moved since we read it.
+	_, err = db.Exec(ctx, `UPDATE conversations SET summary_enc = $2, summary_through_id = $3
+		WHERE id = $1 AND summary_through_id = $4`, conv.ID, enc, lines[len(lines)-1].ID, conv.SummaryThroughID)
+	return err
+}
+
+// Notes for unprompted messages. They are sent as a final user-role turn
+// marked as an app note, so the model writes the message in her own voice
+// with the full persona, memories, dates and recent chat in context.
+// docs/model-requirements.md lists them for fine-tuning.
+const noteSuffix = ` Write it in your usual language and texting style, one or two short lines. Do not reuse wording from ` +
+	`your earlier messages. No guilt and no pressure: never complain that they have not written, never ask them to reply. ` +
+	`Do not mention this note.]`
+
+var occasionNotes = map[string]string{
+	// Proactive conversation starters.
+	"check_in": `[App note, not from the user: the user has not written for a while. Send them one message to start a ` +
+		`conversation, the way a real person would text. Refer to something real from your memories or recent chat if you can ` +
+		`(for example ask how something they mentioned went), otherwise a simple check-in.`,
+	"morning": `[App note, not from the user: it is the start of the user's day. Send a warm good-morning text. You can refer ` +
+		`to today's plans or something from yesterday if it is in your memories or chat; otherwise keep it simple.`,
+	"birthday": `[App note, not from the user: today is the user's birthday (see "Dates to keep in mind"). Send a warm, ` +
+		`happy birthday text and ask what their plans are.`,
+	"follow_up": `[App note, not from the user: this happened for the user recently: "%s". Send a text asking how it went, ` +
+		`warmly and lightly.`,
+	"memory": `[App note, not from the user: you were thinking about this shared memory: "%s". Bring it up naturally as a ` +
+		`light conversation starter (for example "remember when...").`,
+	// Simulated activity. These states are fiction: she is an AI.
+	"break": `[App note, not from the user: in your simulated daily routine you are stepping away for a short break. Send a ` +
+		`casual text saying you will be back in a bit. Keep it vague ("taking a little break"); never claim a real physical ` +
+		`activity such as eating, showering or going out.`,
+	"back": `[App note, not from the user: your short break in your simulated routine is over. Send a text saying you are ` +
+		`back, picking up the conversation where it was.`,
+	"wind_down": `[App note, not from the user: it is getting late in your simulated routine and you are winding down for ` +
+		`the night. Send a cosy text; you may suggest slowing down, but never push the user to stop talking.`,
+	"goodnight": `[App note, not from the user: your simulated routine says it is time to rest for the night. Send a ` +
+		`goodnight text. They can still write to you any time.`,
+}
+
+// GenerateProactive writes and saves a companion-initiated message for a
+// trigger (check_in, morning, birthday, follow_up, memory). note is the
+// memory it is about, for follow_up and memory. The scheduler decides
+// whether one should be sent at all.
+func (s *Service) GenerateProactive(ctx context.Context, userID, trigger, note string) (*Message, error) {
+	return s.generateUnprompted(ctx, userID, "proactive", trigger, note)
+}
+
+// GenerateActivity writes and saves a simulated activity message (break,
+// back, wind_down, goodnight). The availability worker decides whether one
+// should be sent at all.
+func (s *Service) GenerateActivity(ctx context.Context, userID, occasion string) (*Message, error) {
+	return s.generateUnprompted(ctx, userID, "activity", occasion, "")
+}
+
+func (s *Service) generateUnprompted(ctx context.Context, userID, kind, occasion, note string) (*Message, error) {
+	if s.Provider == nil {
+		return nil, ErrNotConfigured
+	}
+	tmpl, ok := occasionNotes[occasion]
+	if !ok {
+		return nil, fmt.Errorf("unknown occasion %q", occasion)
+	}
+	if strings.Contains(tmpl, "%s") {
+		tmpl = fmt.Sprintf(tmpl, strings.TrimSuffix(note, "."))
+	}
+	var u auth.User
+	if err := s.DB.QueryRow(ctx, `SELECT id, display_name, age_flagged_at FROM users WHERE id = $1`, userID).
+		Scan(&u.ID, &u.DisplayName, &u.AgeFlaggedAt); err != nil {
+		return nil, err
+	}
+	if u.AgeFlaggedAt != nil {
+		return nil, ErrPaused
+	}
+	conv, err := Get(ctx, s.DB, userID)
+	if err != nil {
+		return nil, err
+	}
+	var lastEnc []byte
+	_ = s.DB.QueryRow(ctx, `SELECT content_enc FROM messages WHERE conversation_id = $1 AND sender_type = 'user'
+		ORDER BY id DESC LIMIT 1`, conv.ID).Scan(&lastEnc)
+	lastUser, err := s.Vault.Open(ctx, userID, vault.Message, lastEnc)
+	if err != nil {
+		return nil, err
+	}
+	query := lastUser
+	if note != "" {
+		query = note
+	}
+	req, _, err := s.buildRequest(ctx, &u, conv, query, 1<<62, true)
+	if err != nil {
+		return nil, err
+	}
+	req.Messages = append(req.Messages, ai.Message{Role: ai.RoleUser, Content: tmpl + noteSuffix})
+	text, err := ai.Collect(ctx, s.Provider, req)
+	if err != nil {
+		return nil, err
+	}
+	text = cleanReply(text, s.namePrefix(ctx, userID))
+	if text == "" || persona.EstimateTokens(text) > 200 {
+		return nil, &ai.Error{Kind: ai.KindEmpty, Message: "unprompted message empty or too long"}
+	}
+	enc, err := s.Vault.Seal(ctx, userID, vault.Message, text)
+	if err != nil {
+		return nil, err
+	}
+	m, err := scanMessage(s.DB.QueryRow(ctx, `INSERT INTO messages (conversation_id, sender_type, kind, content_enc, occasion)
+		VALUES ($1, 'companion', $2, $3, $4) RETURNING `+msgCols, conv.ID, kind, enc, occasion))
+	if err != nil {
+		return nil, err
+	}
+	m.Content = text
+	return m, nil
+}
