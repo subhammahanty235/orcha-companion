@@ -318,6 +318,10 @@ func compactContext(in Input) string {
 	if in.CareMode {
 		parts = append(parts, "mood: soft and caring, he shared something serious")
 	}
+	// Running summary of messages that left the history window (run 13 trains on it).
+	if s := strings.Join(strings.Fields(in.Summary), " "); s != "" {
+		parts = append(parts, "earlier: "+s)
+	}
 	return strings.Join(parts, "\n")
 }
 

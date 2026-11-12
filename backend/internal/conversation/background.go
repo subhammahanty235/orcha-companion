@@ -6,19 +6,25 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/subhammahanty235/orcha-companion/backend/internal/ai"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/auth"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/persona"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/rhythm"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/vault"
 )
 
-const summarySystem = `You keep a running summary of a long chat between a user and their AI companion.
-Update the summary with the new messages. Keep what matters for continuing the relationship: what the user shared,
-plans, ongoing topics, how they were feeling, things the two agreed on. Only include what is in the text; never add
-details. Write in third person ("The user..."), at most 180 words, plain prose, no headings.`
+// summarySystem must stay identical to SUMMARY_SYSTEM in
+// orcha-comparison/data/build.py: the Orcha model is trained on this exact text.
+const summarySystem = `You keep a running summary of a long chat between him (the user) and her (the companion), so she remembers what came before.
+Update CURRENT SUMMARY with NEW MESSAGES and reply with the new summary only.
+Rules: at most 100 words, one paragraph of plain English, "he" for the user and "she" for the companion.
+Keep what he shared (work, plans, people, feelings), what she said about herself (what she did, ate, promised), what they agreed, questions or promises still open, and the mood at the end. Drop small talk that no longer matters.
+Pin events to a weekday and part of day using the message times; never write today, tomorrow, yesterday or tonight. Write plans whose time has passed as past.
+Only what the messages say; never add details.`
 
 // Summarizer folds messages that left the context window into the
 // conversation summary. It runs as a background job.
@@ -46,7 +52,7 @@ func (z *Summarizer) Run(ctx context.Context, payload json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	rows, err := db.Query(ctx, `SELECT id, sender_type, content_enc FROM messages
+	rows, err := db.Query(ctx, `SELECT id, sender_type, content_enc, created_at FROM messages
 		WHERE conversation_id = $1 AND id > $2 AND id < $3 AND status = 'complete'
 		  AND sender_type IN ('user', 'companion') AND kind IN ('chat', 'proactive', 'activity')
 		ORDER BY id LIMIT 150`, conv.ID, conv.SummaryThroughID, conv.ContextStartID)
@@ -57,12 +63,13 @@ func (z *Summarizer) Run(ctx context.Context, payload json.RawMessage) error {
 		ID     int64
 		Sender string
 		Text   string
+		At     time.Time
 	}
 	v := z.Svc.Vault
 	lines, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (line, error) {
 		var l line
 		var enc []byte
-		if err := r.Scan(&l.ID, &l.Sender, &enc); err != nil {
+		if err := r.Scan(&l.ID, &l.Sender, &enc, &l.At); err != nil {
 			return l, err
 		}
 		var err error
@@ -75,6 +82,13 @@ func (z *Summarizer) Run(ctx context.Context, payload json.RawMessage) error {
 	summary, err := v.Open(ctx, p.UserID, vault.Summary, conv.SummaryEnc)
 	if err != nil {
 		return err
+	}
+	// Message times in the user's zone, so the summary can pin events to days.
+	loc := time.UTC
+	if rc, err := rhythm.Load(ctx, db, p.UserID); err == nil {
+		if l, err := time.LoadLocation(rc.Timezone); err == nil {
+			loc = l
+		}
 	}
 	var b strings.Builder
 	b.WriteString("CURRENT SUMMARY:\n")
@@ -89,10 +103,12 @@ func (z *Summarizer) Run(ctx context.Context, payload json.RawMessage) error {
 		if l.Sender == "companion" {
 			who = "Companion"
 		}
-		b.WriteString(who + ": " + l.Text + "\n")
+		t := l.At.In(loc)
+		fmt.Fprintf(&b, "(%s %s) %s: %s\n", strings.ToLower(t.Format("Mon")), t.Format("15:04"), who,
+			strings.ReplaceAll(strings.TrimSpace(l.Text), "\n", " / "))
 	}
 	out, err := ai.Collect(ctx, z.Provider, ai.ChatRequest{System: summarySystem,
-		Messages: []ai.Message{{Role: ai.RoleUser, Content: b.String()}}, MaxTokens: 400})
+		Messages: []ai.Message{{Role: ai.RoleUser, Content: b.String()}}, MaxTokens: 200})
 	if err != nil {
 		return err
 	}

@@ -149,3 +149,12 @@ func TestCompactContextOrderAndNoEmptyState(t *testing.T) {
 		t.Errorf("empty state line sent: %q", got)
 	}
 }
+
+func TestCompactContextSummaryIsLastOneLine(t *testing.T) {
+	in := Input{Now: time.Date(2026, 11, 10, 15, 23, 0, 0, time.UTC), Timezone: "UTC",
+		Summary: "he had an interview on sat morning;\n it went well.  "}
+	want := "time: tue 15:23, afternoon\nearlier: he had an interview on sat morning; it went well."
+	if got := Context(StyleCompact, in); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
