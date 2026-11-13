@@ -1,18 +1,31 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls, useGLTF } from "@react-three/drei";
-import { Component, Suspense, type ReactNode } from "react";
+import { Component, Suspense, useEffect, type ReactNode } from "react";
 import type { Appearance } from "@/types";
-import { AvatarModel, type Gesture, type Mood, type Reaction } from "./avatar-model";
+import { AvatarModel, GROUND, type Gesture, type Mood, type Reaction } from "./avatar-model";
 
-export type Framing = "portrait" | "bust" | "wide";
+export type Framing = "portrait" | "bust" | "wide" | "full";
 
 const FRAMING: Record<Framing, { position: [number, number, number]; target: [number, number, number]; fov: number }> = {
   portrait: { position: [0, 1.56, 1.25], target: [0, 1.53, 0], fov: 30 },
   bust: { position: [0, 1.42, 1.8], target: [0, 1.39, 0], fov: 30 },
   wide: { position: [0, 1.15, 2.9], target: [0, 1.1, 0], fov: 30 },
+  // Head to toe (appearance.full_body).
+  // Head (1.76) to floor (GROUND, about -0.57).
+  full: { position: [0, 0.62, 4.75], target: [0, 0.6, 0], fov: 30 },
 };
+
+/** Moves the camera when the framing changes (the Canvas camera prop only applies once). */
+function CameraRig({ position, target }: { position: [number, number, number]; target: [number, number, number] }) {
+  const camera = useThree((s) => s.camera);
+  useEffect(() => {
+    camera.position.set(...position);
+    camera.lookAt(...target);
+  }, [camera, position, target]);
+  return null;
+}
 
 /** Loads a real character asset when appearance.model_url is set. */
 function GLBModel({ url }: { url: string }) {
@@ -50,7 +63,7 @@ export default function AvatarScene({
   greet?: boolean;
   mood?: Mood;
 }) {
-  const f = FRAMING[framing];
+  const f = FRAMING[appearance.full_body ? "full" : framing];
   const procedural = (
     <AvatarModel appearance={appearance} animate={animate} followPointer={!interactive} gesture={gesture} reaction={reaction} greet={greet} mood={mood} />
   );
@@ -69,6 +82,7 @@ export default function AvatarScene({
       }
       aria-label="3D preview of your companion"
     >
+      <CameraRig position={f.position} target={f.target} />
       {/* Cel shading: toon materials pick up every light, even from behind, so keep
           it to neutral ambient + key + fill; the glow comes from the CSS backdrop. */}
       <ambientLight intensity={0.78} />
@@ -83,7 +97,7 @@ export default function AvatarScene({
           procedural
         )}
       </Suspense>
-      <ContactShadows position={[0, 0.5, 0]} opacity={0.35} scale={2.4} blur={2.4} far={1.2} />
+      <ContactShadows position={[0, appearance.full_body ? GROUND : 0.5, 0]} opacity={0.35} scale={2.4} blur={2.4} far={1.2} />
       {interactive && (
         <OrbitControls
           target={f.target}

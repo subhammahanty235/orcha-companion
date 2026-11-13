@@ -2,9 +2,11 @@ import type {
   Appearance,
   Bangs,
   Boundary,
+  Bust,
   ChatFrequency,
   CommunicationStyle,
   Face,
+  Figure,
   Hairstyle,
   MemoryType,
   Outfit,
@@ -44,7 +46,8 @@ export const FACES: { value: Face; label: string }[] = [
   { value: "angular", label: "Defined" },
 ];
 
-export const OUTFITS: { value: Outfit; label: string }[] = [
+/** adult: needs 18+ age verification (mirrors companion.AdultOutfits). */
+export const OUTFITS: { value: Outfit; label: string; adult?: boolean }[] = [
   { value: "open_shirt", label: "Open shirt" },
   { value: "sweater", label: "Sweater" },
   { value: "tee", label: "T-shirt" },
@@ -52,7 +55,29 @@ export const OUTFITS: { value: Outfit; label: string }[] = [
   { value: "dress", label: "Dress" },
   { value: "blazer", label: "Blazer" },
   { value: "tank", label: "Tank top" },
+  { value: "nightdress", label: "Night dress", adult: true },
+  { value: "bikini", label: "Bikini", adult: true },
 ];
+
+export const BUSTS: { value: Bust; label: string }[] = [
+  { value: "", label: "Default" },
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+];
+
+export const FIGURES: { value: Figure; label: string }[] = [
+  { value: "", label: "Default" },
+  { value: "slim", label: "Slim" },
+  { value: "curvy", label: "Curvy" },
+];
+
+/** Removes the adult options, for users who are not age-verified. */
+export function withoutAdultOptions(a: Appearance): Appearance {
+  const adultOutfit = OUTFITS.some((o) => o.adult && o.value === a.outfit);
+  if (!adultOutfit && !a.bust && !a.figure && !a.full_body) return a;
+  return { ...a, outfit: adultOutfit ? "open_shirt" : a.outfit, bust: "", figure: "", full_body: false };
+}
 
 export const STYLES: { value: VisualStyle; label: string; hint: string }[] = [
   { value: "natural", label: "Natural", hint: "No accessories" },

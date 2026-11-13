@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useCompanionMaybe } from "@/hooks/use-companion";
+import { useSession } from "@/hooks/use-session";
+import { withoutAdultOptions } from "@/lib/options";
 import { cn } from "@/lib/utils";
 import type { Appearance } from "@/types";
 import type { BadgeStatus } from "@/hooks/use-companion";
@@ -18,7 +20,7 @@ const AvatarScene = dynamic(() => import("./avatar-scene"), {
 function AvatarLoading() {
   return (
     <div className="grid h-full w-full place-items-center">
-      <div className="size-24 animate-pulse rounded-full bg-gradient-to-b from-white/10 to-white/0" />
+      <div className="size-24 animate-pulse rounded-full bg-gradient-to-b from-muted to-transparent" />
     </div>
   );
 }
@@ -47,6 +49,9 @@ export function CompanionAvatar({
   /** React to the conversation: thoughtful while replying, happy when the reply lands. */
   reactive?: boolean;
 }) {
+  // Adult options only render for age-verified users (e.g. after a later age flag).
+  const verified = !!useSession().user?.age_verified;
+  const look = verified ? appearance : withoutAdultOptions(appearance);
   const ctx = useCompanionMaybe();
   const replying = reactive ? !!ctx?.replying : false;
   const state = reactive ? ctx?.presence?.state : undefined;
@@ -76,9 +81,10 @@ export function CompanionAvatar({
           mood === "resting" && "brightness-[0.92] saturate-[0.9]",
           mood === "away" && "opacity-[0.92]",
         )}
-        style={{ maskImage: "linear-gradient(to bottom, black 72%, transparent 98%)", WebkitMaskImage: "linear-gradient(to bottom, black 72%, transparent 98%)" }}
+        // Fade out the cut-off body below the frame; nothing is cut off head to toe.
+        style={look.full_body ? undefined : { maskImage: "linear-gradient(to bottom, black 72%, transparent 98%)", WebkitMaskImage: "linear-gradient(to bottom, black 72%, transparent 98%)" }}
       >
-        <AvatarScene appearance={appearance} framing={framing} interactive={interactive} animate={animate} gesture={gesture} reaction={reaction} greet={greet} mood={mood} />
+        <AvatarScene appearance={look} framing={framing} interactive={interactive} animate={animate} gesture={gesture} reaction={reaction} greet={greet} mood={mood} />
       </div>
     </div>
   );
@@ -105,7 +111,7 @@ export function AvatarBadge({
     <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
       <span
         aria-hidden
-        className="flex size-full items-center justify-center rounded-full font-medium text-white/95 ring-1 ring-white/10"
+        className="flex size-full items-center justify-center rounded-full font-medium text-white/95 ring-1 ring-foreground/10"
         style={{
           background: `radial-gradient(circle at 50% 38%, ${skin} 0 34%, transparent 35%), radial-gradient(circle at 50% 30%, ${hair} 0 48%, transparent 49%), linear-gradient(160deg, ${outfit}, ${hair})`,
           fontSize: size * 0.38,

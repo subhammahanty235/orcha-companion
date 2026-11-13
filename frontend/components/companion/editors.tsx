@@ -1,6 +1,6 @@
 "use client";
 
-import { Shuffle } from "lucide-react";
+import { Lock, Shuffle } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,11 @@ import { Chip, Field, Swatch } from "@/components/ui-ext/field";
 import {
   BANGS,
   BOUNDARIES,
+  BUSTS,
   COMM_STYLES,
   EYE_COLORS,
   FACES,
+  FIGURES,
   FREQUENCIES,
   HAIR_COLORS,
   HAIRSTYLES,
@@ -30,6 +32,7 @@ import {
 } from "@/lib/options";
 import { cn } from "@/lib/utils";
 import type { Appearance, Identity, Personality, Relationship } from "@/types";
+import { useSession } from "@/hooks/use-session";
 import { TagInput } from "./tag-input";
 
 type Errors = Record<string, string>;
@@ -47,7 +50,7 @@ function Group({ title, children, action }: { title: string; children: ReactNode
 }
 
 const selectClass =
-  "h-9 w-full rounded-lg border border-input bg-input/30 px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-12 w-full rounded-sm border border-input bg-card px-4 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20";
 
 // ---------------------------------------------------------------- identity
 
@@ -104,13 +107,14 @@ function pick<T>(arr: readonly T[]) {
 }
 
 export function randomAppearance(): Appearance {
+  const outfits = OUTFITS.filter((o) => !o.adult);
   return {
     skin_tone: pick(SKIN_TONES),
     hairstyle: pick(HAIRSTYLES).value,
     hair_color: pick(HAIR_COLORS),
     eye_color: pick(EYE_COLORS),
     face: pick(FACES).value,
-    outfit: pick(OUTFITS).value,
+    outfit: pick(outfits).value,
     outfit_color: pick(OUTFIT_COLORS),
     style: pick(STYLES).value,
     bangs: pick(BANGS).value,
@@ -125,7 +129,7 @@ function ColorRow({ label, colors, value, onChange }: { label: string; colors: s
         {colors.map((c) => (
           <Swatch key={c} color={c} label={`${label} ${c}`} selected={value.toLowerCase() === c} onClick={() => onChange(c)} />
         ))}
-        <label className="relative size-8 cursor-pointer overflow-hidden rounded-full ring-1 ring-white/15 focus-within:ring-2 focus-within:ring-ring" title="Custom colour">
+        <label className="relative size-8 cursor-pointer overflow-hidden rounded-full ring-1 ring-foreground/10 focus-within:ring-2 focus-within:ring-ring" title="Custom colour">
           <span className="absolute inset-0 bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] opacity-80" />
           <input type="color" aria-label={`Custom ${label.toLowerCase()}`} value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
         </label>
@@ -134,8 +138,29 @@ function ColorRow({ label, colors, value, onChange }: { label: string; colors: s
   );
 }
 
+const LOCKED_HINT = "For age-verified adults (18+)";
+
+/** A chip for an 18+ option: shows a lock and can't be picked until the user is age-verified. */
+function AdultChip({ unlocked, selected, onClick, children }: { unlocked: boolean; selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Chip selected={selected} disabled={!unlocked} onClick={onClick}>
+      {!unlocked && <Lock className="size-3" aria-label="Locked" />}
+      <span title={unlocked ? undefined : LOCKED_HINT}>{children}</span>
+    </Chip>
+  );
+}
+
+function AdultBadge({ unlocked }: { unlocked: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" title={unlocked ? undefined : LOCKED_HINT}>
+      {unlocked ? null : <Lock className="size-3" />} 18+
+    </span>
+  );
+}
+
 export function AppearanceEditor({ value, onChange, section }: { value: Appearance; onChange: (v: Appearance) => void; section?: "look" | "style" }) {
   const set = <K extends keyof Appearance>(k: K, v: Appearance[K]) => onChange({ ...value, [k]: v });
+  const unlocked = !!useSession().user?.age_verified;
   const look = (
     <>
       <ColorRow label="Skin tone" colors={SKIN_TONES} value={value.skin_tone} onChange={(c) => set("skin_tone", c)} />
@@ -160,13 +185,51 @@ export function AppearanceEditor({ value, onChange, section }: { value: Appearan
         <Label htmlFor="beauty-mark" className="text-[13px] text-foreground/90">Beauty mark under the eye</Label>
         <Switch id="beauty-mark" checked={!!value.beauty_mark} onCheckedChange={(v) => set("beauty_mark", v)} />
       </div>
+      <div className="grid gap-4 rounded-sm border border-border p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[13px] font-medium text-foreground/90">Body</h3>
+          <AdultBadge unlocked={unlocked} />
+        </div>
+        {!unlocked && (
+          <p className="flex items-start gap-2 text-xs text-muted-foreground">
+            <Lock className="mt-0.5 size-3.5 shrink-0" />
+            Body shape, night dress, bikini and the full-body view unlock after 18+ age verification.
+          </p>
+        )}
+        <Group title="Bust">
+          <div className="flex flex-wrap gap-1.5">
+            {BUSTS.map((b) => (
+              <AdultChip key={b.value || "default"} unlocked={unlocked || !b.value} selected={(value.bust ?? "") === b.value} onClick={() => set("bust", b.value)}>{b.label}</AdultChip>
+            ))}
+          </div>
+        </Group>
+        <Group title="Figure">
+          <div className="flex flex-wrap gap-1.5">
+            {FIGURES.map((f) => (
+              <AdultChip key={f.value || "default"} unlocked={unlocked || !f.value} selected={(value.figure ?? "") === f.value} onClick={() => set("figure", f.value)}>{f.label}</AdultChip>
+            ))}
+          </div>
+        </Group>
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="full-body" className="flex items-center gap-1.5 text-[13px] text-foreground/90">
+            {!unlocked && <Lock className="size-3" aria-label="Locked" />} Full-body view
+          </Label>
+          <Switch id="full-body" disabled={!unlocked} checked={!!value.full_body} onCheckedChange={(v) => set("full_body", v)} />
+        </div>
+      </div>
     </>
   );
   const style = (
     <>
       <Group title="Outfit">
         <div className="flex flex-wrap gap-1.5">
-          {OUTFITS.map((o) => <Chip key={o.value} selected={value.outfit === o.value} onClick={() => set("outfit", o.value)}>{o.label}</Chip>)}
+          {OUTFITS.map((o) =>
+            o.adult ? (
+              <AdultChip key={o.value} unlocked={unlocked} selected={value.outfit === o.value} onClick={() => set("outfit", o.value)}>{o.label}</AdultChip>
+            ) : (
+              <Chip key={o.value} selected={value.outfit === o.value} onClick={() => set("outfit", o.value)}>{o.label}</Chip>
+            ),
+          )}
         </div>
       </Group>
       <ColorRow label="Outfit colour" colors={OUTFIT_COLORS} value={value.outfit_color} onChange={(c) => set("outfit_color", c)} />
@@ -180,7 +243,7 @@ export function AppearanceEditor({ value, onChange, section }: { value: Appearan
               onClick={() => set("style", s.value)}
               className={cn(
                 "rounded-xl border px-3 py-2.5 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                value.style === s.value ? "border-primary/60 bg-primary/10" : "border-border hover:border-white/20",
+                value.style === s.value ? "border-primary/60 bg-primary/10" : "border-border hover:border-foreground/25",
               )}
             >
               <span className="block text-sm">{s.label}</span>
@@ -196,7 +259,7 @@ export function AppearanceEditor({ value, onChange, section }: { value: Appearan
       {section !== "style" && look}
       {section !== "look" && style}
       {!section && (
-        <Button type="button" variant="outline" onClick={() => onChange({ ...randomAppearance(), model_url: value.model_url })}>
+        <Button type="button" variant="outline" onClick={() => onChange({ ...randomAppearance(), model_url: value.model_url, bust: value.bust, figure: value.figure, full_body: value.full_body })}>
           <Shuffle /> Surprise me
         </Button>
       )}
@@ -211,7 +274,7 @@ export function PersonalityEditor({ value, onChange, errors = {} }: { value: Per
   return (
     <div className="grid gap-8">
       <Group title="Her nature">
-        <div className="grid gap-5 rounded-2xl border border-border bg-white/[0.015] p-4 sm:p-5">
+        <div className="grid gap-5 rounded-sm border border-border bg-card p-4 sm:p-5">
           {TRAITS.map((t) => {
             const v = value.traits[t.key];
             return (
@@ -244,7 +307,7 @@ export function PersonalityEditor({ value, onChange, errors = {} }: { value: Per
               onClick={() => set("communication_style", c.value)}
               className={cn(
                 "rounded-xl border px-3.5 py-3 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                value.communication_style === c.value ? "border-primary/60 bg-primary/10" : "border-border hover:border-white/20",
+                value.communication_style === c.value ? "border-primary/60 bg-primary/10" : "border-border hover:border-foreground/25",
               )}
             >
               <span className="block text-sm">{c.label}</span>
@@ -325,7 +388,7 @@ export function RelationshipEditor({ value, onChange }: { value: Relationship; o
               onClick={() => onChange({ ...value, mode: m.value })}
               className={cn(
                 "rounded-xl border p-3.5 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                value.mode === m.value ? "border-primary/60 bg-primary/10" : "border-border hover:border-white/20",
+                value.mode === m.value ? "border-primary/60 bg-primary/10" : "border-border hover:border-foreground/25",
               )}
             >
               <span className="block text-sm font-medium">{m.label}</span>

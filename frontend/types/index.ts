@@ -5,6 +5,8 @@ export type User = {
   email: string;
   display_name: string;
   age_flagged_at?: string | null;
+  /** Passed an 18+ age check: unlocks the adult appearance options. */
+  age_verified: boolean;
   training_consent: boolean;
   created_at: string;
 };
@@ -23,12 +25,21 @@ export type Appearance = {
   beauty_mark?: boolean;
   /** Integration point for a real GLB character asset. */
   model_url?: string;
+  // Adult options: only for age-verified users (the API enforces it).
+  bust?: Bust;
+  figure?: Figure;
+  /** Show her whole figure instead of the upper body. */
+  full_body?: boolean;
 };
+
+/** "" is the default build. */
+export type Bust = "" | "small" | "medium" | "large";
+export type Figure = "" | "slim" | "curvy";
 
 export type Hairstyle = "long_straight" | "long_wavy" | "bob" | "ponytail" | "bun" | "pixie" | "curly";
 export type Face = "soft" | "oval" | "heart" | "angular";
 export type Bangs = "side_part" | "curtain" | "blunt";
-export type Outfit = "open_shirt" | "tee" | "hoodie" | "dress" | "blazer" | "sweater" | "tank";
+export type Outfit = "open_shirt" | "tee" | "hoodie" | "dress" | "blazer" | "sweater" | "tank" | "nightdress" | "bikini";
 export type VisualStyle = "natural" | "elegant" | "sporty" | "artsy";
 
 export type Traits = {
@@ -147,7 +158,8 @@ export type Message = {
   created_at: string;
 };
 
-export type AIStatus = { configured: boolean; streaming?: boolean };
+/** online is false while the model server can't be reached (VM or tunnel down). */
+export type AIStatus = { configured: boolean; streaming?: boolean; online?: boolean };
 
 export type MemoryType =
   | "profile"
