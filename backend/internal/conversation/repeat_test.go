@@ -71,6 +71,22 @@ func TestDistinctReplyWithFakeProvider(t *testing.T) {
 	if text, retried, err := run(p); err != nil || !retried || text != "wait it's only 6 lol" || p.calls != 2 {
 		t.Fatalf("regenerated: %q %v %v calls=%d", text, retried, err, p.calls)
 	}
+	// A new first line with a repeated tail: the tail is dropped, no retry.
+	loop := "i'm going to eat well tonight, sleep well tonight, and then tell u where the kiss is"
+	p = &fakeProvider{replies: []string{"i'm just so nervous lol\n" + loop}}
+	if text, retried, err := distinctReplyWith([]string{"i know it's annoying\n" + loop}, p); err != nil || retried || text != "i'm just so nervous lol" || p.calls != 1 {
+		t.Fatalf("repeated tail: %q %v %v calls=%d", text, retried, err, p.calls)
+	}
+	// Every bubble repeats: regenerated.
+	p = &fakeProvider{replies: []string{loop, "ok ok, no more food talk"}}
+	if text, retried, _ := distinctReplyWith([]string{"i know it's annoying\n" + loop}, p); !retried || text != "ok ok, no more food talk" {
+		t.Fatalf("all bubbles repeat: %q %v", text, retried)
+	}
+	// Short bubbles are never dropped.
+	p = &fakeProvider{replies: []string{"haha\nwait what did u eat"}}
+	if text, _, _ := distinctReplyWith([]string{"haha\nstop it"}, p); text != "haha\nwait what did u eat" {
+		t.Fatalf("short bubble: %q", text)
+	}
 	// Both repeat: only one retry, and the second is kept.
 	p = &fakeProvider{replies: []string{"good night babyy. talk tomorrow", "good night babyy, talk tomorrow"}}
 	if text, _, err := run(p); err != nil || text != "good night babyy, talk tomorrow" || p.calls != 2 {
@@ -87,3 +103,11 @@ func TestDistinctReplyWithFakeProvider(t *testing.T) {
 		t.Fatalf("first failed: %v calls=%d", err, p.calls)
 	}
 }
+
+func distinctReplyWith(prev []string, p *fakeProvider) (string, bool, error) {
+	return distinctReply(prev, func(bool) (string, error) {
+		text, err := ai.Collect(context.Background(), p, ai.ChatRequest{})
+		return cleanReply(text, ""), err
+	})
+}
+

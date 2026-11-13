@@ -10,8 +10,9 @@ import (
 )
 
 // Small fine-tunes sometimes get stuck sending the same line ("good night
-// babyy. talk tomorrow") turn after turn. A reply that is the same as, or
-// nearly the same as, one of her last few replies is generated once more.
+// babyy. talk tomorrow") turn after turn, alone or after a new first line.
+// Bubbles that repeat one of her last few replies are dropped; a reply with
+// nothing new left is generated once more.
 
 const (
 	repeatLookback  = 3
@@ -77,18 +78,60 @@ func similarity(a, b string) float64 {
 	return 1 - float64(row[len(rb)])/float64(n)
 }
 
-// distinctReply runs gen and, when the result repeats one of prev, runs it
-// once more. The second result is kept even if it repeats too; if the
-// second try fails, the first is kept. The rejected text is never stored.
+// bubbles splits a reply into its texts (one per line, as the app shows them).
+func bubbles(s string) []string {
+	var out []string
+	for _, b := range strings.Split(s, "\n") {
+		if b = strings.TrimSpace(b); b != "" {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// trimRepeats drops the bubbles of text that repeat a bubble from her recent
+// replies (a model stuck in a loop often varies the first line and repeats
+// the rest). Short bubbles ("ok", "haha") are kept. It returns "" when
+// nothing new is left, or when what is left still repeats a whole reply.
+func trimRepeats(text string, prev []string) string {
+	var prevBubbles []string
+	for _, p := range prev {
+		prevBubbles = append(prevBubbles, bubbles(p)...)
+	}
+	var keep []string
+	for _, b := range bubbles(text) {
+		if len([]rune(normalize(b))) >= repeatMinContain && isRepeat(b, prevBubbles) {
+			continue
+		}
+		keep = append(keep, b)
+	}
+	out := strings.Join(keep, "\n")
+	if isRepeat(out, prev) {
+		return ""
+	}
+	return out
+}
+
+// distinctReply runs gen and drops bubbles that repeat her recent replies.
+// If nothing new is left, it runs gen once more; the second result is kept
+// (trimmed if that leaves something) even if it repeats too, and if the
+// second try fails, the first is kept. Rejected text is never stored.
 func distinctReply(prev []string, gen func(retry bool) (string, error)) (text string, retried bool, err error) {
 	text, err = gen(false)
-	if err != nil || !isRepeat(text, prev) {
+	if err != nil {
 		return text, false, err
 	}
-	if again, err := gen(true); err == nil && again != "" {
-		return again, true, nil
+	if t := trimRepeats(text, prev); t != "" {
+		return t, false, nil
 	}
-	return text, true, nil
+	again, err := gen(true)
+	if err != nil || again == "" {
+		return text, true, nil
+	}
+	if t := trimRepeats(again, prev); t != "" {
+		return t, true, nil
+	}
+	return again, true, nil
 }
 
 // recentReplies returns her last few completed replies in the conversation,
@@ -109,3 +152,4 @@ func (s *Service) recentReplies(ctx context.Context, userID, convID string) ([]s
 		return s.Vault.Open(ctx, userID, vault.Message, enc)
 	})
 }
+
