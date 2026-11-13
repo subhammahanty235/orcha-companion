@@ -76,6 +76,7 @@ state: just woke up, sleepy
 dates: tomorrow (thu 12 nov) - user has a job interview at zomato
 facts: user's sister is priya; user works night shifts
 mood: soft and caring, he shared something serious
+earlier: he had an interview on thu morning; it went well. she promised a movie on sun.
 ```
 
 | Line | Example | Since |
@@ -85,6 +86,7 @@ mood: soft and caring, he shared something serious
 | `dates:` | `dates: tomorrow (thu 12 nov) - user has a job interview at zomato; today - the user's birthday (turning 31)` | Important dates |
 | `facts:` | `facts: user's sister is priya; user works night shifts` | Memory |
 | `mood:` | `mood: soft and caring, he shared something serious` | Safety care mode |
+| `earlier:` | Running summary of messages that left the history window, one line, last. Written by the summary job (`conversation/background.go`, same system text as `SUMMARY_SYSTEM` in `orcha-comparison/data/build.py`). | Run 13 |
 
 ### Rich style
 
