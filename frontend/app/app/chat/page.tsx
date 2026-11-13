@@ -116,12 +116,12 @@ export default function ChatPage() {
       </header>
 
       {notConfigured && (
-        <div role="alert" className="mx-4 mt-4 flex gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm md:mx-6">
-          <PlugZap className="mt-0.5 size-4 shrink-0 text-amber-300" />
+        <div role="alert" className="mx-4 mt-4 flex gap-3 rounded-sm border border-amber-500/30 bg-amber-500/10 p-4 text-sm md:mx-6">
+          <PlugZap className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
           <div>
-            <p className="font-medium text-amber-100">The AI model isn&apos;t connected yet</p>
-            <p className="mt-1 text-amber-100/80">
-              The server has no model configured, so {name} can&apos;t reply. Set <code className="rounded bg-black/30 px-1">AI_PROVIDER</code> and
+            <p className="font-medium text-amber-900 dark:text-amber-100">The AI model isn&apos;t connected yet</p>
+            <p className="mt-1 text-amber-900/80 dark:text-amber-100/80">
+              The server has no model configured, so {name} can&apos;t reply. Set <code className="rounded bg-foreground/5 px-1">AI_PROVIDER</code> and
               related variables on the backend (see the README), then restart it. Your conversation history is safe.
             </p>
           </div>
@@ -176,7 +176,7 @@ export default function ChatPage() {
                     key={s}
                     type="button"
                     onClick={() => composer.current?.setText(s)}
-                    className="rounded-full border border-border px-3.5 py-1.5 text-sm text-muted-foreground transition-colors hover:border-white/20 hover:text-foreground"
+                    className="rounded-full border border-border px-3.5 py-1.5 text-sm text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
                   >
                     {s}
                   </button>

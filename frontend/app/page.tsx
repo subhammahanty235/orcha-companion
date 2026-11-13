@@ -55,9 +55,7 @@ const privacy = [
 export default function Landing() {
   return (
     <div className="relative min-h-dvh overflow-x-clip">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[900px] bg-[radial-gradient(60%_50%_at_70%_20%,color-mix(in_oklch,var(--glow-rose)_14%,transparent),transparent_70%),radial-gradient(40%_40%_at_10%_10%,color-mix(in_oklch,var(--glow-violet)_12%,transparent),transparent_70%)]" />
-
-      <header className="sticky top-0 z-40 border-b border-transparent backdrop-blur-xl supports-[backdrop-filter]:bg-background/60">
+      <header className="sticky top-0 z-40 border-b border-transparent backdrop-blur-xl supports-[backdrop-filter]:bg-background/80">
         <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5" aria-label="Main">
           <Logo />
           <div className="hidden items-center gap-7 text-sm text-muted-foreground md:flex">
@@ -73,11 +71,11 @@ export default function Landing() {
       <main>
         <section className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pt-10 pb-16 md:grid-cols-[1.05fr_1fr] md:pt-16">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-muted-foreground">
+            <p className="inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-muted-foreground">
               <span className="size-1.5 rounded-full bg-primary" /> An AI companion for adults · 18+
             </p>
             <h1 className="mt-6 font-display text-[3.4rem] leading-[0.95] text-balance md:text-7xl">
-              A companion who <em className="text-primary">remembers</em> you.
+              A companion who <span className="text-primary">remembers</span> you.
             </h1>
             <p className="mt-6 max-w-lg text-lg text-pretty text-muted-foreground">
               Design her look and personality, then build one continuous relationship. She remembers what matters to
@@ -100,7 +98,7 @@ export default function Landing() {
           <ol className="grid gap-4 md:grid-cols-3">
             {steps.map((s, i) => (
               <li key={s.title} className="surface relative p-6">
-                <span className="absolute top-6 right-6 font-display text-3xl text-white/10">0{i + 1}</span>
+                <span className="absolute top-6 right-6 font-display text-3xl text-foreground/10">0{i + 1}</span>
                 <s.icon className="size-5 text-primary" />
                 <h3 className="mt-5 text-lg font-medium">{s.title}</h3>
                 <p className="mt-2 text-sm text-muted-foreground">{s.body}</p>
@@ -139,7 +137,7 @@ export default function Landing() {
               </p>
             </div>
             <div aria-hidden className="surface relative overflow-hidden p-6">
-              <div className="absolute top-8 bottom-8 left-[34px] w-px bg-gradient-to-b from-primary/60 via-white/10 to-transparent" />
+              <div className="absolute top-8 bottom-8 left-[34px] w-px bg-border" />
               {[
                 ["Monday", "You mention an interview on Tuesday"],
                 ["Tuesday night", "She asks how it went"],
@@ -189,7 +187,6 @@ export default function Landing() {
               </ul>
             </div>
             <div className="surface relative overflow-hidden border-primary/30 p-7">
-              <div aria-hidden className="absolute -top-20 -right-20 size-56 rounded-full bg-primary/15 blur-3xl" />
               <h3 className="font-medium">Premium <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">Coming soon</span></h3>
               <p className="mt-2 font-display text-5xl">TBA</p>
               <ul className="mt-6 space-y-2.5 text-sm text-muted-foreground">
@@ -203,7 +200,6 @@ export default function Landing() {
 
         <section className="mx-auto max-w-6xl px-5 pb-24">
           <div className="surface relative overflow-hidden px-6 py-14 text-center md:py-20">
-            <div aria-hidden className="glow-backdrop absolute inset-0 opacity-70" />
             <h2 className="relative font-display text-4xl md:text-6xl">Someone&apos;s waiting to meet you.</h2>
             <p className="relative mx-auto mt-4 max-w-md text-muted-foreground">It takes about three minutes to create her.</p>
             <Link href="/register" className={cn(buttonVariants({ size: "lg" }), "relative mt-8 h-11 rounded-full px-6 text-[15px]")}>

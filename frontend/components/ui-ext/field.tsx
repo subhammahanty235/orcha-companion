@@ -71,7 +71,7 @@ export function Chip({
         "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
         selected
           ? "border-primary/60 bg-primary/15 text-foreground"
-          : "border-border bg-white/[0.02] text-muted-foreground hover:border-white/20 hover:text-foreground",
+          : "border-border bg-card text-muted-foreground hover:border-foreground/25 hover:text-foreground",
         className,
       )}
     >
@@ -90,7 +90,7 @@ export function Swatch({ color, selected, onClick, label }: { color: string; sel
       onClick={onClick}
       className={cn(
         "size-8 rounded-full ring-offset-2 ring-offset-background transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        selected ? "scale-110 ring-2 ring-primary" : "ring-1 ring-white/10 hover:scale-105",
+        selected ? "scale-110 ring-2 ring-primary" : "ring-1 ring-foreground/10 hover:scale-105",
       )}
       style={{ background: color }}
     />

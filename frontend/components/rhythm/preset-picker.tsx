@@ -28,10 +28,10 @@ export function PresetPicker({ value, onChange }: { value: RhythmPreset; onChang
               onClick={() => onChange({ ...value, style: selected ? "" : p.value })}
               className={cn(
                 "flex items-start gap-4 rounded-2xl border p-4 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                selected ? "border-primary/50 bg-primary/10" : "border-border bg-white/[0.02] hover:border-white/20",
+                selected ? "border-primary/50 bg-primary/10" : "border-border bg-card hover:border-foreground/25",
               )}
             >
-              <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", selected ? "bg-primary text-primary-foreground" : "bg-white/5 text-primary")}>
+              <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", selected ? "bg-primary text-primary-foreground" : "bg-muted text-primary")}>
                 {p.icon}
               </span>
               <span className="min-w-0 flex-1">
@@ -45,7 +45,7 @@ export function PresetPicker({ value, onChange }: { value: RhythmPreset; onChang
           );
         })}
       </div>
-      <label className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border border-border bg-white/[0.02] p-4">
+      <label className="flex cursor-pointer items-start justify-between gap-4 rounded-sm border border-border bg-card p-4">
         <span>
           <span className="block text-sm font-medium">Let her message you first</span>
           <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">

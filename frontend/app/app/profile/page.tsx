@@ -80,7 +80,7 @@ export default function ProfilePage() {
               {companion.biography && <p className="mt-5 leading-relaxed">{companion.biography}</p>}
               {companion.interests.length > 0 && (
                 <div className="mt-5 flex flex-wrap gap-1.5">
-                  {companion.interests.map((i) => <span key={i} className="rounded-full bg-white/5 px-2.5 py-1 text-xs">{i}</span>)}
+                  {companion.interests.map((i) => <span key={i} className="rounded-full bg-muted px-2.5 py-1 text-xs">{i}</span>)}
                 </div>
               )}
               <p className="mt-5 text-xs text-muted-foreground">Together since {new Date(companion.created_at).toLocaleDateString([], { dateStyle: "long" })}</p>

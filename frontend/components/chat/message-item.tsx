@@ -64,7 +64,7 @@ function CopyButton({ text }: { text: string }) {
           setTimeout(() => setDone(false), 1500);
         });
       }}
-      className="rounded-md p-1 text-muted-foreground opacity-0 transition-opacity group-hover/msg:opacity-100 hover:bg-white/5 hover:text-foreground focus-visible:opacity-100"
+      className="rounded-md p-1 text-muted-foreground opacity-0 transition-opacity group-hover/msg:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
     >
       {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
     </button>
@@ -110,8 +110,8 @@ export const MessageItem = memo(function MessageItem({ message: m, companionName
 
   if (m.sender_type === "system") {
     return (
-      <div className="mx-auto my-3 w-full max-w-lg rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] p-4 text-sm" role="note">
-        <p className="mb-2 flex items-center gap-2 text-xs font-medium text-sky-200">
+      <div className="mx-auto my-3 w-full max-w-lg rounded-sm border border-sky-400/25 bg-sky-400/[0.07] p-4 text-sm" role="note">
+        <p className="mb-2 flex items-center gap-2 text-xs font-medium text-sky-800 dark:text-sky-200">
           <ShieldAlert className="size-4" /> {m.kind === "safety" ? "A message from the app" : "Notice"}
         </p>
         <p className="leading-relaxed whitespace-pre-line text-foreground/90">{linkify(m.content)}</p>
@@ -128,7 +128,7 @@ export const MessageItem = memo(function MessageItem({ message: m, companionName
             <CopyButton text={m.content} />
             <div
               className={cn(
-                "max-w-[min(34rem,100%)] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap text-primary-foreground shadow-sm",
+                "max-w-[min(34rem,100%)] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-[17px] leading-relaxed break-words whitespace-pre-wrap text-primary-foreground",
                 m.pending && "opacity-70",
               )}
             >
@@ -170,7 +170,7 @@ export const MessageItem = memo(function MessageItem({ message: m, companionName
         ) : (
           <div className="flex flex-col items-start gap-1">
             {streaming && bubbles.length === 0 ? (
-              <div className="rounded-2xl rounded-bl-md bg-card px-3.5 py-2.5 ring-1 ring-white/5">
+              <div className="rounded-2xl rounded-bl-md bg-muted px-3.5 py-2.5">
                 <TypingIndicator />
               </div>
             ) : (
@@ -178,7 +178,7 @@ export const MessageItem = memo(function MessageItem({ message: m, companionName
                 <div key={i} className="flex items-center gap-1">
                   <div
                     className={cn(
-                      "max-w-[min(34rem,100%)] rounded-2xl bg-card px-3.5 py-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap ring-1 ring-white/5 animate-in fade-in-0 slide-in-from-bottom-1 duration-300",
+                      "max-w-[min(34rem,100%)] rounded-2xl bg-muted px-3.5 py-2 text-[17px] leading-relaxed break-words whitespace-pre-wrap ring-1 ring-border animate-in fade-in-0 slide-in-from-bottom-1 duration-300",
                       i === bubbles.length - 1 && "rounded-bl-md",
                     )}
                   >

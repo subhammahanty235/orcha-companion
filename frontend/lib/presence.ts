@@ -9,31 +9,31 @@ export const PRESENCE: Record<PresenceState, { label: string; description: (name
     label: "Here with you",
     description: (n) => `${n}'s here and ready to chat.`,
     dot: "bg-emerald-400",
-    tone: "text-emerald-300",
+    tone: "text-emerald-600 dark:text-emerald-300",
   },
   busy: {
     label: "Taking a little time",
     description: (n) => `${n}'s taking a few minutes. She'll be right back.`,
     dot: "bg-amber-400",
-    tone: "text-amber-300",
+    tone: "text-amber-600 dark:text-amber-300",
   },
   away: {
     label: "Taking a break",
     description: () => "Taking a little break. She'll be back soon.",
     dot: "bg-amber-400",
-    tone: "text-amber-300",
+    tone: "text-amber-600 dark:text-amber-300",
   },
   resting: {
     label: "Winding down",
     description: (n) => `${n}'s winding down for the night.`,
     dot: "bg-violet-400",
-    tone: "text-violet-300",
+    tone: "text-violet-600 dark:text-violet-300",
   },
   sleeping: {
     label: "Resting for the night",
     description: () => "She's resting right now. You can still leave her a message.",
     dot: "bg-indigo-400",
-    tone: "text-indigo-300",
+    tone: "text-indigo-600 dark:text-indigo-300",
   },
 };
 

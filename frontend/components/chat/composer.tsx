@@ -54,7 +54,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer({ di
         void submit();
       }}
       className={cn(
-        "relative flex items-end gap-2 rounded-2xl border border-border bg-card/80 p-2 shadow-lg shadow-black/20 transition-colors focus-within:border-white/20",
+        "relative flex items-end gap-2 rounded-sm border border-border bg-card/80 p-2 shadow-sm transition-colors focus-within:border-ring",
         disabled && "opacity-60",
       )}
     >

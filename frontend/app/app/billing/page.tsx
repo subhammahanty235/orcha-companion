@@ -66,7 +66,6 @@ export default function BillingPage() {
               </ul>
             </div>
             <div className={cn("surface relative overflow-hidden p-6", premium && "border-primary/40")}>
-              <div aria-hidden className="absolute -top-16 -right-16 size-48 rounded-full bg-primary/15 blur-3xl" />
               <div className="flex items-center justify-between">
                 <h2 className="font-medium">Premium</h2>
                 {premium && <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">Current</span>}

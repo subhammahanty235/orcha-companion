@@ -20,7 +20,7 @@ function ageOn(y: number, m: number, d: number, now = new Date()) {
 }
 
 const selectClass =
-  "h-9 w-full rounded-lg border border-input bg-input/30 px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
+  "h-12 w-full rounded-sm border border-input bg-card px-4 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive";
 
 export default function RegisterPage() {
   const { setSession } = useGuard("guest");
@@ -107,7 +107,7 @@ export default function RegisterPage() {
           </div>
           {errors.date_of_birth && <p className="text-xs text-destructive" role="alert">{errors.date_of_birth}</p>}
         </fieldset>
-        <div className="grid gap-3 rounded-xl border border-border bg-white/[0.02] p-3.5">
+        <div className="grid gap-3 rounded-sm border border-border bg-card p-3.5">
           <label className="flex items-start gap-2.5 text-sm">
             <Checkbox checked={adult} onCheckedChange={(v) => setAdult(!!v)} aria-invalid={!!errors.confirm_adult} className="mt-0.5" />
             <span>I confirm I am 18 or older. This app contains mature, romantic themes.</span>

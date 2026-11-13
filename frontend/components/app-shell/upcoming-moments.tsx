@@ -59,9 +59,9 @@ export function UpcomingMoments({ className }: { className?: string }) {
             return (
               <li
                 key={`${m.kind}-${m.memory_id ?? m.title}-${m.date}`}
-                className={cn("flex items-center gap-3 rounded-xl px-2.5 py-2", today ? "bg-primary/15" : "bg-white/[0.03]", m.days_away < 0 && "opacity-60")}
+                className={cn("flex items-center gap-3 rounded-xl px-2.5 py-2", today ? "bg-primary/15" : "bg-muted", m.days_away < 0 && "opacity-60")}
               >
-                <span className={cn("grid size-7 shrink-0 place-items-center rounded-full", today ? "bg-primary text-primary-foreground" : "bg-white/5 text-primary")}>
+                <span className={cn("grid size-7 shrink-0 place-items-center rounded-full", today ? "bg-primary text-primary-foreground" : "bg-muted text-primary")}>
                   <Icon className="size-3.5" />
                 </span>
                 <span className="min-w-0 flex-1">

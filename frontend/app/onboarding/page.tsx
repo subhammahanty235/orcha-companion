@@ -166,7 +166,7 @@ export default function OnboardingPage() {
                   aria-current={i === step ? "step" : undefined}
                   className={cn(
                     "flex items-center gap-2 rounded-full px-2.5 py-1 text-xs transition-colors",
-                    i === step ? "bg-primary/15 text-foreground" : i < step ? "text-foreground/80 hover:bg-white/5" : "text-muted-foreground",
+                    i === step ? "bg-primary/15 text-foreground" : i < step ? "text-foreground/80 hover:bg-muted" : "text-muted-foreground",
                   )}
                 >
                   <span className={cn("grid size-4 place-items-center rounded-full text-[10px]", i < step ? "bg-primary text-primary-foreground" : "border border-current")}>
@@ -229,7 +229,7 @@ export default function OnboardingPage() {
                     {draft.biography && <p className="mt-4 text-sm leading-relaxed">{draft.biography}</p>}
                     {draft.interests.length > 0 && (
                       <div className="mt-4 flex flex-wrap gap-1.5">
-                        {draft.interests.map((i) => <span key={i} className="rounded-full bg-white/5 px-2.5 py-1 text-xs">{i}</span>)}
+                        {draft.interests.map((i) => <span key={i} className="rounded-full bg-muted px-2.5 py-1 text-xs">{i}</span>)}
                       </div>
                     )}
                   </div>
@@ -252,7 +252,7 @@ export default function OnboardingPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-start gap-3 rounded-xl border border-border bg-white/[0.02] p-4 text-sm text-muted-foreground">
+                  <div className="flex items-start gap-3 rounded-sm border border-border bg-card p-4 text-sm text-muted-foreground">
                     <MessageCircle className="mt-0.5 size-4 shrink-0 text-primary" />
                     <p>
                       She&apos;ll be your one companion, with one conversation that never resets. You can change her look,

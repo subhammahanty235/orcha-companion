@@ -8,6 +8,7 @@ import { Logo } from "@/components/brand/logo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCompanion } from "@/hooks/use-companion";
 import { useSession } from "@/hooks/use-session";
+import { ThemeSwitch } from "@/components/theme/theme";
 import { cn } from "@/lib/utils";
 import { NAV, isActive } from "./nav";
 
@@ -23,7 +24,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link
         href="/app/profile"
         onClick={onNavigate}
-        className="flex items-center gap-3 rounded-2xl border border-border bg-white/[0.02] p-3 transition-colors hover:bg-white/[0.04]"
+        className="flex items-center gap-3 rounded-sm border border-border bg-card p-3 transition-colors hover:bg-muted"
       >
         {companion ? (
           <>
@@ -54,7 +55,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                active ? "bg-sidebar-accent text-foreground" : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",
+                active ? "bg-sidebar-accent text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
               <Icon className={cn("size-4", active && "text-primary")} />
@@ -64,11 +65,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
       <div className="mt-auto grid gap-2 border-t border-border pt-4">
+        <ThemeSwitch compact className="mx-2 w-fit" />
         <p className="truncate px-2 text-xs text-muted-foreground">{user?.email}</p>
         <button
           type="button"
           onClick={() => void signOut().then(() => router.replace("/"))}
-          className="flex h-9 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-white/[0.04] hover:text-foreground"
+          className="flex h-9 items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <LogOut className="size-4" /> Sign out
         </button>

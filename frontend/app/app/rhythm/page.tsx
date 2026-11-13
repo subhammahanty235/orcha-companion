@@ -47,7 +47,7 @@ function Section({ id, title, description, children }: { id: string; title: stri
 
 function ToggleRow({ title, hint, checked, onChange, disabled, large }: { title: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; large?: boolean }) {
   return (
-    <label className={cn("flex cursor-pointer items-start justify-between gap-4", large && "rounded-2xl border border-border bg-white/[0.02] p-4", disabled && "cursor-default opacity-50")}>
+    <label className={cn("flex cursor-pointer items-start justify-between gap-4", large && "rounded-sm border border-border bg-card p-4", disabled && "cursor-default opacity-50")}>
       <span>
         <span className={cn("block font-medium", large ? "text-base" : "text-sm")}>{title}</span>
         {hint && <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{hint}</span>}
@@ -169,7 +169,7 @@ export default function DailyRhythmPage() {
             onChange={(v) => void save({ adaptive: v })}
           />
           {pausedUntil && rhythm.adaptive && (
-            <p className="px-4 pt-1 pb-3 text-xs text-amber-200/90">Paused until {timeOf(pausedUntil)}. She stays around until then.</p>
+            <p className="px-4 pt-1 pb-3 text-xs text-amber-700 dark:text-amber-200/90">Paused until {timeOf(pausedUntil)}. She stays around until then.</p>
           )}
         </section>
 

@@ -43,7 +43,7 @@ export default function LoginPage() {
       <h1 className="font-display text-4xl">Welcome back</h1>
       <p className="mt-2 text-sm text-muted-foreground">She&apos;s been waiting to hear from you.</p>
       {status === "error" && (
-        <p className="mt-6 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200" role="alert">
+        <p className="mt-6 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200" role="alert">
           {sessionError} The backend may not be running.
         </p>
       )}

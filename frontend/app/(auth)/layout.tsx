@@ -10,9 +10,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </main>
         <p className="text-xs text-muted-foreground">For adults 18+. Your companion is an AI, not a real person.</p>
       </div>
-      <aside aria-hidden className="relative hidden overflow-hidden border-l border-border lg:block">
-        <div className="glow-backdrop absolute inset-0" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_120%,color-mix(in_oklch,var(--glow-violet)_30%,transparent),transparent_60%)]" />
+      <aside aria-hidden className="relative hidden overflow-hidden bg-muted lg:block">
         <div className="relative flex h-full flex-col justify-end p-12">
           <p className="max-w-md font-display text-4xl leading-tight text-balance">
             One companion. One conversation that keeps going. The little things, remembered.

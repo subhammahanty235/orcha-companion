@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Field, Spinner } from "@/components/ui-ext/field";
 import { Page, PageHeader, Panel } from "@/components/ui-ext/page";
+import { ThemeSwitch } from "@/components/theme/theme";
 import { useCompanion } from "@/hooks/use-companion";
 import { useSession } from "@/hooks/use-session";
 import { api, errorMessage } from "@/lib/api";
@@ -29,7 +30,7 @@ import { timezones } from "@/lib/options";
 import type { Settings } from "@/types";
 
 const selectClass =
-  "h-9 w-full rounded-lg border border-input bg-input/30 px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-12 w-full rounded-sm border border-input bg-card px-4 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -118,7 +119,7 @@ export default function SettingsPage() {
           </div>
         </Panel>
 
-        <Link href="/app/rhythm" id="proactive" className="surface group flex scroll-mt-6 items-center gap-4 p-5 transition-colors hover:bg-white/[0.03] md:p-6">
+        <Link href="/app/rhythm" id="proactive" className="surface group flex scroll-mt-6 items-center gap-4 p-5 transition-colors hover:bg-muted md:p-6">
           <MoonStar className="size-5 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             <span className="block font-medium">Her Daily Rhythm</span>
@@ -126,6 +127,10 @@ export default function SettingsPage() {
           </span>
           <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
         </Link>
+
+        <Panel title="Appearance" description="Light, dark, or follow your device.">
+          <ThemeSwitch />
+        </Panel>
 
         <Panel title="Privacy & data">
           <div className="grid gap-5">

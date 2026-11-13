@@ -36,14 +36,14 @@ export function TagInput({
     <div className="grid gap-2.5">
       <div
         className={cn(
-          "flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-input/30 px-2 py-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+          "flex min-h-12 flex-wrap items-center gap-1.5 rounded-sm border border-input bg-card px-3 py-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20",
           invalid && "border-destructive",
         )}
       >
         {value.map((t) => (
           <span key={t} className="inline-flex h-6 items-center gap-1 rounded-full bg-primary/15 pr-1 pl-2.5 text-xs">
             {t}
-            <button type="button" onClick={() => remove(t)} aria-label={`Remove ${t}`} className="rounded-full p-0.5 hover:bg-white/10">
+            <button type="button" onClick={() => remove(t)} aria-label={`Remove ${t}`} className="rounded-full p-0.5 hover:bg-muted">
               <X className="size-3" />
             </button>
           </span>

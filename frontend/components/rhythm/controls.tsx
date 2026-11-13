@@ -13,7 +13,7 @@ import type { RhythmPreviewItem } from "@/types";
 import { PresenceDot } from "./status-indicator";
 
 export const selectClass =
-  "h-10 w-full rounded-xl border border-input bg-input/30 px-3 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
+  "h-12 w-full rounded-sm border border-input bg-card px-4 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:opacity-50";
 
 /** "22:30" → "10:30 PM". */
 export function clockLabel(hhmm: string) {
@@ -60,7 +60,7 @@ export function Segmented<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("grid auto-cols-fr grid-flow-col rounded-xl border border-border bg-white/[0.02] p-1", disabled && "opacity-50")}>
+    <div role="radiogroup" aria-label={label} className={cn("grid auto-cols-fr grid-flow-col rounded-sm border border-border bg-card p-1", disabled && "opacity-50")}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -71,7 +71,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             "min-h-9 rounded-lg px-2 text-[13px] transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            value === o.value ? "bg-primary/20 text-foreground shadow-sm ring-1 ring-primary/30" : "text-muted-foreground hover:text-foreground",
+            value === o.value ? "bg-card text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
           )}
         >
           {o.label}
@@ -119,7 +119,7 @@ export function RoutinePreview({ open, onOpenChange }: { open: boolean; onOpenCh
           </DialogDescription>
         </DialogHeader>
         {data && !data.adaptive && (
-          <p className="rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-xs text-amber-100/90">
+          <p className="rounded-sm border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
             Adaptive availability is off, so right now {name} stays around all day. Turn it on to follow this rhythm.
           </p>
         )}
@@ -139,7 +139,7 @@ export function RoutinePreview({ open, onOpenChange }: { open: boolean; onOpenCh
                   <span className="w-16 shrink-0 text-xs text-muted-foreground tabular-nums">{clockLabel(it.time)}</span>
                   <span className={PRESENCE[it.state].tone}>{KIND_LABEL[it.kind] || PRESENCE[it.state].label}</span>
                 </p>
-                <p className="mt-1.5 ml-[4.5rem] inline-block max-w-[85%] rounded-2xl rounded-bl-md bg-card px-3 py-1.5 text-[13px] ring-1 ring-white/5">
+                <p className="mt-1.5 ml-[4.5rem] inline-block max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-1.5 text-[13px]">
                   {it.example}
                 </p>
               </li>

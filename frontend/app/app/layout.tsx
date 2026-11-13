@@ -16,7 +16,7 @@ function PausedBanner() {
   const { user } = useSession();
   if (!user?.age_flagged_at) return null;
   return (
-    <div role="alert" className="border-b border-amber-500/30 bg-amber-500/10 px-5 py-2.5 text-center text-sm text-amber-100">
+    <div role="alert" className="border-b border-amber-500/30 bg-amber-500/10 px-5 py-2.5 text-center text-sm text-amber-900 dark:text-amber-100">
       Chat is paused while we review the age on this account. This app is for adults (18+) only.
     </div>
   );
