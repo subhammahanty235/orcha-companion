@@ -20,7 +20,8 @@ func testCompanion() *companion.Companion {
 
 func TestCompactMatchesFineTuneFormat(t *testing.T) {
 	got := System(StyleCompact, Input{Companion: testCompanion(), UserName: "Aman"})
-	want := "name: riya | age: 23 | nature: playful, romantic, confident | language: both | pet_name: jaan | user_name: aman"
+	want := "name: riya | age: 23 | nature: playful, romantic, confident | language: both | pet_name: jaan | user_name: aman" +
+		" | about: a designer from pune."
 	if got != want {
 		t.Fatalf("compact system =\n%s\nwant\n%s", got, want)
 	}
@@ -156,5 +157,23 @@ func TestCompactContextSummaryIsLastOneLine(t *testing.T) {
 	want := "time: tue 15:23, afternoon\nearlier: he had an interview on sat morning; it went well."
 	if got := Context(StyleCompact, in); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestCompactProfileKeys(t *testing.T) {
+	c := testCompanion()
+	c.Nationality, c.Occupation = "India", "Fashion Designer"
+	c.Interests = []string{"Art", "Photography"}
+	c.Biography = "Lives in Mumbai |  loves\nchai."
+	c.Personality.CustomDescription = "Talks the whole night. " + strings.Repeat("word ", 80)
+	got := System(StyleCompact, Input{Companion: c, UserName: "Aman"})
+	for _, want := range []string{" | from: india | job: fashion designer | likes: art, photography | about: lives in mumbai / loves chai. talks the whole night. word"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("compact system =\n%s\nmissing %q", got, want)
+		}
+	}
+	about := got[strings.Index(got, "about: ")+len("about: "):]
+	if len(about) > 300 || strings.HasSuffix(about, " ") || strings.Contains(about, "\n") {
+		t.Fatalf("about not trimmed to one short line: %q (%d bytes)", about, len(about))
 	}
 }

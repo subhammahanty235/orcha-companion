@@ -286,7 +286,45 @@ func compactSystem(in Input) string {
 	if c.Relationship.Mode == "friendly" {
 		parts = append(parts, "relationship: friends only")
 	}
+	// Her profile, so she gives the same answer every time she is asked
+	// where she is from or what she does (run 14 trains on these keys).
+	if v := compactValue(c.Nationality, 60); v != "" {
+		parts = append(parts, "from: "+v)
+	}
+	if v := compactValue(c.Occupation, 80); v != "" {
+		parts = append(parts, "job: "+v)
+	}
+	if len(c.Interests) > 0 {
+		likes := c.Interests
+		if len(likes) > 5 {
+			likes = likes[:5]
+		}
+		if v := compactValue(strings.Join(likes, ", "), 120); v != "" {
+			parts = append(parts, "likes: "+v)
+		}
+	}
+	about := strings.TrimSpace(c.Biography)
+	if about != "" && p.CustomDescription != "" && !strings.ContainsAny(about[len(about)-1:], ".!?") {
+		about += "."
+	}
+	if v := compactValue(about+" "+p.CustomDescription, 300); v != "" {
+		parts = append(parts, "about: "+v)
+	}
 	return strings.Join(parts, " | ")
+}
+
+// compactValue makes free text fit one persona key: lower case, one line,
+// no "|" separators, cut at a word boundary to at most max bytes.
+func compactValue(s string, max int) string {
+	s = strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(s, "|", "/")), " "))
+	if len(s) <= max {
+		return s
+	}
+	cut := strings.LastIndexByte(s[:max+1], ' ')
+	if cut <= 0 {
+		cut = max
+	}
+	return strings.TrimRight(s[:cut], " ,.;")
 }
 
 // compactContext is the per-turn context block of the Orcha fine-tune

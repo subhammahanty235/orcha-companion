@@ -46,7 +46,22 @@ System (one line):
 name: riya | age: 24 | nature: playful, confident, romantic | language: hinglish | pet_name: jaan | user_name: aman
 ```
 
-Optional `| relationship: friends only`.
+Optional, in this order, each only when set:
+`| relationship: friends only`, then her profile from the companion settings
+(since run 14; the app sends them from 2026-11-13, run 13 was not trained on
+them):
+
+| Key | From | Example |
+| --- | --- | --- |
+| `from:` | nationality, max 60 chars | `from: india` |
+| `job:` | occupation, max 80 | `job: fashion designer` |
+| `likes:` | first 5 interests, max 120 | `likes: art, photography` |
+| `about:` | biography + the user's own description, max 300, cut at a word | `about: lives in mumbai. loves to talk the whole night` |
+
+All values are lower case, on one line, with `|` replaced by `/`. She must
+answer questions about herself consistently with these and never contradict
+them; things not covered (family, city details) she may invent once, then
+keep.
 
 Context block: a second **system message placed after the newest message**
 (the very last message of the request, just before her reply). For an
