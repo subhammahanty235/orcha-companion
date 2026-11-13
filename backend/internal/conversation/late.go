@@ -135,8 +135,8 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 		return err
 	}
 	name := s.namePrefix(ctx, u.ID)
-	text, _, err := distinctReply(prev, func(bool) (string, error) {
-		t, err := ai.Collect(ctx, s.Provider, req)
+	text, _, err := distinctReply(prev, func(retry bool) (string, error) {
+		t, err := ai.Collect(ctx, s.Provider, retryRequest(req, retry))
 		return cleanReply(t, name), err
 	})
 	if ai.KindOf(err) == ai.KindUnavailable {

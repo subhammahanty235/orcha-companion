@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/subhammahanty235/orcha-companion/backend/internal/ai"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/vault"
 )
 
@@ -15,8 +16,12 @@ import (
 // nothing new left is generated once more.
 
 const (
-	repeatLookback  = 3
+	repeatLookback  = 6
 	repeatThreshold = 0.85
+	// A run of this many words shared with an earlier reply is a repeat
+	// ("sleep well and eat something proper tomorrow" behind a new first
+	// word), which whole-text similarity misses.
+	repeatRunWords = 5
 	// Containment only counts when the shorter text is at least this long,
 	// so "ok" or "hmm" inside a longer reply is not a repeat.
 	repeatMinContain = 10
@@ -34,7 +39,7 @@ func isRepeat(text string, prev []string) bool {
 		if b == "" {
 			continue
 		}
-		if a == b || similarity(a, b) > repeatThreshold {
+		if a == b || similarity(a, b) > repeatThreshold || sharesRun(a, b, repeatRunWords) {
 			return true
 		}
 		short, long := a, b
@@ -153,3 +158,45 @@ func (s *Service) recentReplies(ctx context.Context, userID, convID string) ([]s
 	})
 }
 
+// sharesRun reports whether a and b (normalized) share n consecutive words,
+// ignoring punctuation.
+func sharesRun(a, b string, n int) bool {
+	wa, wb := runWords(a), runWords(b)
+	if len(wa) < n || len(wb) < n {
+		return false
+	}
+	seen := make(map[string]bool, len(wb))
+	for i := 0; i+n <= len(wb); i++ {
+		seen[strings.Join(wb[i:i+n], " ")] = true
+	}
+	for i := 0; i+n <= len(wa); i++ {
+		if seen[strings.Join(wa[i:i+n], " ")] {
+			return true
+		}
+	}
+	return false
+}
+
+func runWords(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool {
+		return !(r == '\'' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127 && r != '\u2019')
+	})
+}
+
+// retryRequest is req for a second try after a repeated reply: llama-server's
+// repetition penalty over the recent context and a slightly higher
+// temperature push the model off the loop. The first try stays unchanged
+// (an always-on penalty made Hinglish less coherent in tests).
+func retryRequest(req ai.ChatRequest, retry bool) ai.ChatRequest {
+	if !retry {
+		return req
+	}
+	t := 0.7
+	if req.Temperature != nil && *req.Temperature > t {
+		t = *req.Temperature
+	}
+	req.Temperature = &t
+	req.RepeatPenalty = 1.15
+	req.RepeatLastN = 256
+	return req
+}

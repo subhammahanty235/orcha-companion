@@ -40,6 +40,9 @@ type oaRequest struct {
 	MaxTokens   int         `json:"max_tokens,omitempty"`
 	Temperature *float64    `json:"temperature,omitempty"`
 	Stream      bool        `json:"stream,omitempty"`
+	// llama-server extensions; omitted unless set.
+	RepeatPenalty float64 `json:"repeat_penalty,omitempty"`
+	RepeatLastN   int     `json:"repeat_last_n,omitempty"`
 }
 
 // buildMessages places System first and Context as a system message after
@@ -72,7 +75,7 @@ func (p *OpenAICompatible) client() *http.Client {
 // GenerateResponse implements Provider.
 func (p *OpenAICompatible) GenerateResponse(ctx context.Context, req ChatRequest) (<-chan StreamChunk, error) {
 	body, err := json.Marshal(oaRequest{Model: p.Model, Messages: buildMessages(req), MaxTokens: req.MaxTokens,
-		Temperature: req.Temperature, Stream: p.Streaming})
+		Temperature: req.Temperature, RepeatPenalty: req.RepeatPenalty, RepeatLastN: req.RepeatLastN, Stream: p.Streaming})
 	if err != nil {
 		return nil, err
 	}

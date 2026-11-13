@@ -363,7 +363,7 @@ func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversat
 			reply.Content = ""
 			emit("reply_start", map[string]any{"message": reply})
 		}
-		ch, err := s.Provider.GenerateResponse(gctx, req)
+		ch, err := s.Provider.GenerateResponse(gctx, retryRequest(req, retry))
 		if err != nil {
 			return "", err
 		}

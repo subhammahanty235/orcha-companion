@@ -38,6 +38,11 @@ type ChatRequest struct {
 	Messages    []Message
 	MaxTokens   int
 	Temperature *float64
+	// RepeatPenalty and RepeatLastN are llama-server sampling options, sent
+	// only on a retry after a repeated reply (conversation/repeat.go).
+	// Providers that do not support them ignore them.
+	RepeatPenalty float64
+	RepeatLastN   int
 }
 
 // StreamChunk is one piece of a streamed reply. The channel is closed after

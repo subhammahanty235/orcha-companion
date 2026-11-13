@@ -111,3 +111,27 @@ func distinctReplyWith(prev []string, p *fakeProvider) (string, bool, error) {
 	})
 }
 
+func TestSharedRunIsRepeat(t *testing.T) {
+	// A real loop (Lilly, 2026-11-13): new first words, same tail.
+	prev := []string{"good night jaan, sleep well. and eat something proper tomorrow"}
+	if !isRepeat("bye Jaan, sleep well. and eat something proper tomorrow", prev) {
+		t.Error("5-word shared run not detected")
+	}
+	if isRepeat("good night, see u tomorrow", prev) {
+		t.Error("short overlap flagged as a repeat")
+	}
+	if got := trimRepeats("going. good night, sleep well. and eat something proper tomorrow", prev); got != "" {
+		t.Errorf("trimRepeats kept a looping reply: %q", got)
+	}
+}
+
+func TestRetryRequest(t *testing.T) {
+	base := ai.ChatRequest{MaxTokens: 120}
+	if r := retryRequest(base, false); r.RepeatPenalty != 0 || r.Temperature != nil {
+		t.Error("first try must be unchanged")
+	}
+	r := retryRequest(base, true)
+	if r.RepeatPenalty != 1.15 || r.RepeatLastN != 256 || r.Temperature == nil || *r.Temperature != 0.7 {
+		t.Errorf("retry request = %+v", r)
+	}
+}

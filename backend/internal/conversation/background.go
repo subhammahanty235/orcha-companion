@@ -215,8 +215,8 @@ func (s *Service) generateUnprompted(ctx context.Context, userID, kind, occasion
 		return nil, err
 	}
 	name := s.namePrefix(ctx, userID)
-	text, retried, err := distinctReply(prev, func(bool) (string, error) {
-		t, err := ai.Collect(ctx, s.Provider, req)
+	text, retried, err := distinctReply(prev, func(retry bool) (string, error) {
+		t, err := ai.Collect(ctx, s.Provider, retryRequest(req, retry))
 		return cleanReply(t, name), err
 	})
 	if err != nil {
