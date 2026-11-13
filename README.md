@@ -82,14 +82,38 @@ All secrets come from the environment and never reach the browser.
 
 `AI_PROMPT_STYLE=compact` sends the one-line persona config the Orcha
 fine-tune was trained on (`name: riya | age: 23 | nature: ... | pet_name: jaan
-| user_name: aman`), with memories as `facts:` in a system message before the
-newest user turn, matching `orcha-comparison/docs/style-guide.md`. `rich`
+| user_name: aman`), with the per-turn context (`time:`, `state:`, `dates:`,
+`facts:`, `mood:`) in a system message after the newest message, matching
+`orcha-comparison/docs/style-guide.md`. `rich`
 sends a full system prompt for large models.
 
 **Recommended with the 1.5B model:** set a separate utility model
 (`AI_UTILITY_*`, e.g. Claude Haiku) for memory extraction and summaries. A
 1.5B model rarely produces valid JSON; invalid output is skipped, never
-stored as a memory.
+stored as a memory. Without one, set `MEMORY_EXTRACTION=false`: extraction
+then doesn't run at all, so it doesn't compete with replies for the model.
+
+**Late replies** (`DEFER_FAILED_REPLIES`, on by default): when a reply fails
+for a temporary reason (model unreachable, timeout, busy, empty reply), the
+user sees no error. The placeholder is removed and a `late_reply` job retries
+in the background (1 min, then backing off, for about two hours). When it
+works she replies with a short, vague apology line first ("sorry, got caught
+up with something 🙈"). Configuration errors (bad API key, rejected request)
+still show the error. Set `DEFER_FAILED_REPLIES=false` to always show errors.
+
+## Watching the model VM
+
+`ops/vm-monitor.py` keeps the SSH tunnel to llama-server open (it reconnects
+when it drops) and shows live CPU, RAM, llama-server memory, busy slots and,
+when llama-server runs with `--metrics`, prompt/generation tokens per second,
+running and waiting requests, and KV cache use. Standard library only.
+
+```bash
+VM_HOST=ubuntu@<vm-ip> VM_KEY=~/path/to/key python3 ops/vm-monitor.py [--csv vm.csv]
+```
+
+Run it instead of a separate `ssh -L 8080:...` tunnel. `--csv` appends every
+sample, for comparing runs or load tests.
 
 ## How the main pieces work
 
@@ -228,6 +252,11 @@ SSE events: `user_message`, `reply_start`, `delta`, `reply_done`,
     embedding providers necessarily receive the text they process.
   - Without `ENCRYPTION_KEY`, development uses a public key and logs a
     warning; production refuses to start.
+- **18+ appearance options** (bust, figure, night dress, bikini, full-body
+  view) need `users.age_verified_at`. Sign-up only collects a self-declared
+  date of birth, which does not count. The API rejects these options for
+  anyone else (`companion.Appearance.Restricted`), and an age flag from the
+  chat takes them away again; the UI shows them with a lock.
 - Logs never contain message content. Conversations are never used for
   training unless the user turns on the opt-in in Settings (stored in
   `users.training_consent`; nothing reads it yet).
@@ -287,5 +316,6 @@ provider defined in the test file only.
 | Embeddings | Optional; keyword search is used without them. |
 | Moderation model | Only the regex layer exists. |
 | Admin tools | Reviewing age-flagged accounts is a manual SQL step. |
+| Age verification | No provider yet (ID or age-estimation check, e.g. Persona, Yoti, Stripe Identity), so nobody can unlock the 18+ options themselves. To test: `UPDATE users SET age_verified_at = now() WHERE email = '...'`. |
 | Push / email notifications for proactive messages | Not built; messages are in-app. |
 | Docker images | Dockerfiles and compose are written but were not built in this session (Docker was not running). |
