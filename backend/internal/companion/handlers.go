@@ -25,7 +25,8 @@ func (h *Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteErr(w, r, err)
 		return
 	}
-	c, err := h.Store.Create(r.Context(), auth.UserFrom(r.Context()).ID, in)
+	u := auth.UserFrom(r.Context())
+	c, err := h.Store.Create(r.Context(), u.ID, u.AgeVerified, in)
 	respond(w, r, http.StatusCreated, c, err)
 }
 
@@ -53,7 +54,8 @@ func (h *Handlers) UpdateAppearance(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteErr(w, r, err)
 		return
 	}
-	c, err := h.Store.UpdateAppearance(r.Context(), auth.UserFrom(r.Context()).ID, in)
+	u := auth.UserFrom(r.Context())
+	c, err := h.Store.UpdateAppearance(r.Context(), u.ID, u.AgeVerified, in)
 	respond(w, r, http.StatusOK, c, err)
 }
 

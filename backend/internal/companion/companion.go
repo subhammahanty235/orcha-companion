@@ -36,6 +36,11 @@ type Appearance struct {
 	// Bangs is the fringe style; empty means the default (side_part).
 	Bangs      string `json:"bangs,omitempty"`
 	BeautyMark bool   `json:"beauty_mark"`
+	// Adult options, for age-verified users only (see Restricted). Empty
+	// Bust and Figure mean the default build.
+	Bust     string `json:"bust,omitempty"`
+	Figure   string `json:"figure,omitempty"`
+	FullBody bool   `json:"full_body,omitempty"`
 	// ModelURL is the integration point for a real character asset (GLB).
 	// When set, the frontend loads it instead of the procedural avatar.
 	ModelURL string `json:"model_url,omitempty"`
@@ -89,9 +94,13 @@ type Companion struct {
 
 // Allowed enum values.
 var (
-	Hairstyles     = []string{"long_straight", "long_wavy", "bob", "ponytail", "bun", "pixie", "curly"}
-	Faces          = []string{"soft", "oval", "heart", "angular"}
-	Outfits        = []string{"open_shirt", "tee", "hoodie", "dress", "blazer", "sweater", "tank"}
+	Hairstyles = []string{"long_straight", "long_wavy", "bob", "ponytail", "bun", "pixie", "curly"}
+	Faces      = []string{"soft", "oval", "heart", "angular"}
+	Outfits    = []string{"open_shirt", "tee", "hoodie", "dress", "blazer", "sweater", "tank", "nightdress", "bikini"}
+	Busts      = []string{"", "small", "medium", "large"}
+	Figures    = []string{"", "slim", "curvy"}
+	// AdultOutfits need age verification.
+	AdultOutfits   = []string{"nightdress", "bikini"}
 	Styles         = []string{"natural", "elegant", "sporty", "artsy"}
 	BangsStyles    = []string{"", "side_part", "curtain", "blunt"}
 	CommStyles     = []string{"texting", "warm", "witty", "poetic"}
@@ -137,8 +146,26 @@ func checkEnum(v httpx.Validation, field, val string, allowed []string) {
 	}
 }
 
-// Validate checks the appearance.
-func (a Appearance) Validate(v httpx.Validation) {
+// Restricted lists the appearance fields that use an adult option.
+func (a Appearance) Restricted() []string {
+	var out []string
+	if a.Bust != "" {
+		out = append(out, "appearance.bust")
+	}
+	if a.Figure != "" {
+		out = append(out, "appearance.figure")
+	}
+	if slices.Contains(AdultOutfits, a.Outfit) {
+		out = append(out, "appearance.outfit")
+	}
+	if a.FullBody {
+		out = append(out, "appearance.full_body")
+	}
+	return out
+}
+
+// Validate checks the appearance. ageVerified unlocks the adult options.
+func (a Appearance) Validate(v httpx.Validation, ageVerified bool) {
 	for f, c := range map[string]string{"appearance.skin_tone": a.SkinTone, "appearance.hair_color": a.HairColor,
 		"appearance.eye_color": a.EyeColor, "appearance.outfit_color": a.OutfitColor} {
 		if !hexColor.MatchString(c) {
@@ -150,6 +177,13 @@ func (a Appearance) Validate(v httpx.Validation) {
 	checkEnum(v, "appearance.outfit", a.Outfit, Outfits)
 	checkEnum(v, "appearance.style", a.Style, Styles)
 	checkEnum(v, "appearance.bangs", a.Bangs, BangsStyles)
+	checkEnum(v, "appearance.bust", a.Bust, Busts)
+	checkEnum(v, "appearance.figure", a.Figure, Figures)
+	if !ageVerified {
+		for _, f := range a.Restricted() {
+			v.Add(f, "Available after 18+ age verification.")
+		}
+	}
 	if a.ModelURL != "" && !strings.HasPrefix(a.ModelURL, "https://") && !strings.HasPrefix(a.ModelURL, "/models/") {
 		v.Add("appearance.model_url", "Use an https:// URL or a /models/ path.")
 	}
@@ -275,11 +309,11 @@ type CreateInput struct {
 // Create inserts the companion and its one permanent conversation in a
 // single transaction. A second call fails with ErrExists because
 // companions.user_id is UNIQUE.
-func (s *Store) Create(ctx context.Context, userID string, in CreateInput) (*Companion, error) {
+func (s *Store) Create(ctx context.Context, userID string, ageVerified bool, in CreateInput) (*Companion, error) {
 	v := httpx.Validation{}
 	in.Identity.Validate(v)
 	in.Personality.Validate(v)
-	in.Appearance.Validate(v)
+	in.Appearance.Validate(v, ageVerified)
 	in.Relationship.Validate(v)
 	in.DailyRhythm.Validate(v)
 	if err := v.Err(); err != nil {
@@ -343,9 +377,9 @@ func (s *Store) updateJSON(ctx context.Context, userID, column string, val any) 
 }
 
 // UpdateAppearance replaces the appearance.
-func (s *Store) UpdateAppearance(ctx context.Context, userID string, a Appearance) (*Companion, error) {
+func (s *Store) UpdateAppearance(ctx context.Context, userID string, ageVerified bool, a Appearance) (*Companion, error) {
 	v := httpx.Validation{}
-	a.Validate(v)
+	a.Validate(v, ageVerified)
 	if err := v.Err(); err != nil {
 		return nil, err
 	}

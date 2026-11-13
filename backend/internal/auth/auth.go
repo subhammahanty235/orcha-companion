@@ -25,13 +25,17 @@ const MinAge = 18
 
 // User is the authenticated user.
 type User struct {
-	ID              string     `json:"id"`
-	Email           string     `json:"email"`
-	DisplayName     string     `json:"display_name"`
-	DateOfBirth     time.Time  `json:"-"`
-	AgeFlaggedAt    *time.Time `json:"age_flagged_at,omitempty"`
-	TrainingConsent bool       `json:"training_consent"`
-	CreatedAt       time.Time  `json:"created_at"`
+	ID            string     `json:"id"`
+	Email         string     `json:"email"`
+	DisplayName   string     `json:"display_name"`
+	DateOfBirth   time.Time  `json:"-"`
+	AgeFlaggedAt  *time.Time `json:"age_flagged_at,omitempty"`
+	AgeVerifiedAt *time.Time `json:"-"`
+	// AgeVerified unlocks the adult appearance options. A later age flag
+	// (the chat suggested a minor) takes it away again.
+	AgeVerified     bool      `json:"age_verified"`
+	TrainingConsent bool      `json:"training_consent"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 // Service implements authentication.
@@ -200,8 +204,9 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 
 func (s *Service) userByID(ctx context.Context, id string) (*User, error) {
 	var u User
-	err := s.DB.QueryRow(ctx, `SELECT id, email, display_name, date_of_birth, age_flagged_at, training_consent, created_at
-		FROM users WHERE id = $1`, id).Scan(&u.ID, &u.Email, &u.DisplayName, &u.DateOfBirth, &u.AgeFlaggedAt, &u.TrainingConsent, &u.CreatedAt)
+	err := s.DB.QueryRow(ctx, `SELECT id, email, display_name, date_of_birth, age_flagged_at, age_verified_at, training_consent, created_at
+		FROM users WHERE id = $1`, id).Scan(&u.ID, &u.Email, &u.DisplayName, &u.DateOfBirth, &u.AgeFlaggedAt, &u.AgeVerifiedAt, &u.TrainingConsent, &u.CreatedAt)
+	u.AgeVerified = u.AgeVerifiedAt != nil && u.AgeFlaggedAt == nil
 	return &u, err
 }
 
@@ -211,13 +216,14 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*User, error)
 		return nil, httpx.ErrUnauthorized
 	}
 	var u User
-	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.display_name, u.date_of_birth, u.age_flagged_at, u.training_consent, u.created_at
+	err := s.DB.QueryRow(ctx, `SELECT u.id, u.email, u.display_name, u.date_of_birth, u.age_flagged_at, u.age_verified_at, u.training_consent, u.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > now()`, hashToken(token)).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &u.DateOfBirth, &u.AgeFlaggedAt, &u.TrainingConsent, &u.CreatedAt)
+		Scan(&u.ID, &u.Email, &u.DisplayName, &u.DateOfBirth, &u.AgeFlaggedAt, &u.AgeVerifiedAt, &u.TrainingConsent, &u.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, httpx.ErrUnauthorized
 	}
+	u.AgeVerified = u.AgeVerifiedAt != nil && u.AgeFlaggedAt == nil
 	return &u, err
 }
 
