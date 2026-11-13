@@ -11,6 +11,8 @@ export type BadgeStatus = "online" | "busy" | "away" | "resting" | "sleeping" | 
 type CompanionValue = {
   companion: Companion | null;
   ai: AIStatus | null;
+  /** The model is configured but can't be reached right now. */
+  offline: boolean;
   error: string | null;
   setCompanion: (c: Companion) => void;
   reload: () => Promise<void>;
@@ -55,7 +57,9 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
 
   const refreshPresence = useCallback(async () => {
     try {
-      setPresence(await api.availability.get());
+      const r = await api.availability.get();
+      setPresence(r.availability);
+      if (r.ai) setAI(r.ai);
     } catch {
       // Keep the last known state; the next poll tries again.
     }
@@ -69,13 +73,14 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshPresence();
     const tick = () => document.visibilityState === "visible" && void refreshPresence();
-    const id = window.setInterval(tick, 60_000);
+    // Check more often while she is offline, so she comes back quickly.
+    const id = window.setInterval(tick, ai?.online === false ? 15_000 : 60_000);
     window.addEventListener("focus", tick);
     return () => {
       window.clearInterval(id);
       window.removeEventListener("focus", tick);
     };
-  }, [companion, refreshPresence]);
+  }, [companion, refreshPresence, ai?.online]);
   useEffect(() => {
     if (wasReplying.current && !replying) void refreshPresence();
     wasReplying.current = replying;
@@ -83,7 +88,8 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CompanionValue>(() => {
     const state = presence?.state ?? "available";
-    const availability: BadgeStatus = !ai?.configured
+    const offline = !!ai?.configured && ai.online === false;
+    const availability: BadgeStatus = !ai?.configured || offline
       ? "offline"
       : replying
         ? "online"
@@ -92,9 +98,9 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
           : state === "busy" || state === "away"
             ? "away"
             : state;
-    const availabilityLabel = !ai?.configured ? "Not connected" : replying ? "Typing…" : PRESENCE[state].label;
+    const availabilityLabel = !ai?.configured ? "Not connected" : offline ? "Offline" : replying ? "Typing…" : PRESENCE[state].label;
     return {
-      companion, ai, error, setCompanion, reload, replying, setReplying, availability, availabilityLabel,
+      companion, ai, offline, error, setCompanion, reload, replying, setReplying, availability, availabilityLabel,
       presence, setPresence, refreshPresence,
     };
   }, [companion, ai, error, reload, replying, presence, refreshPresence]);

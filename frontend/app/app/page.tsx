@@ -20,7 +20,7 @@ function greeting() {
 }
 
 export default function HomePage() {
-  const { companion } = useCompanion();
+  const { companion, offline } = useCompanion();
   const { user } = useSession();
   const [last, setLast] = useState<Message | null | undefined>(undefined);
   const [count, setCount] = useState<number | null>(null);
@@ -36,11 +36,10 @@ export default function HomePage() {
   return (
     <Page className="max-w-5xl">
       <p className="text-sm text-muted-foreground">{greeting()}{user?.display_name ? `, ${user.display_name}` : ""}</p>
-      <h1 className="mt-1 font-display text-4xl md:text-5xl">{name ? `${name} is here for you.` : <Skeleton className="h-12 w-80" />}</h1>
+      <h1 className="mt-1 font-display text-4xl md:text-5xl">{name ? (offline ? `${name} is offline right now.` : `${name} is here for you.`) : <Skeleton className="h-12 w-80" />}</h1>
 
       <div className="mt-8 grid gap-4 md:grid-cols-[1.4fr_1fr]">
-        <Link href="/app/chat" className="surface group relative flex flex-col justify-between overflow-hidden p-6 transition-colors hover:border-white/15">
-          <div aria-hidden className="absolute -top-24 -right-24 size-64 rounded-full bg-primary/10 blur-3xl" />
+        <Link href="/app/chat" className="surface group relative flex flex-col justify-between overflow-hidden p-6 transition-colors hover:border-foreground/20">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <MessageCircleHeart className="size-4 text-primary" /> Your conversation
             {count !== null && <span>· {count} message{count === 1 ? "" : "s"}</span>}

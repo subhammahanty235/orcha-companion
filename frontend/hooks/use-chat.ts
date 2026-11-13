@@ -60,7 +60,14 @@ export function useChat({
     setMessages((cur) => merge(cur, r.messages));
     const newest = r.messages.at(-1)?.id ?? 0;
     if (lastSeen.current > 0) {
-      const fresh = r.messages.filter((m) => m.id > lastSeen.current && m.sender_type === "companion" && (m.kind === "proactive" || m.kind === "activity"));
+      // Messages she sent on her own, and late replies (occasion "late") to
+      // a message whose reply failed earlier.
+      const fresh = r.messages.filter(
+        (m) =>
+          m.id > lastSeen.current &&
+          m.sender_type === "companion" &&
+          (m.kind === "proactive" || m.kind === "activity" || (m.occasion as string | undefined) === "late"),
+      );
       if (fresh.length) onUnpromptedRef.current?.(fresh);
     }
     lastSeen.current = Math.max(lastSeen.current, newest);
@@ -127,6 +134,9 @@ export function useChat({
           break;
         case "delta":
           setMessages((cur) => cur.map((m) => (m.id === e.data.id ? { ...m, content: m.content + e.data.text } : m)));
+          break;
+        case "reply_deferred":
+          setMessages((cur) => cur.filter((m) => m.id !== e.data.id));
           break;
         case "reply_error":
           setMessages((cur) =>

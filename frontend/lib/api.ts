@@ -65,6 +65,8 @@ export type StreamEvent =
   | { event: "delta"; data: { id: number; text: string } }
   | { event: "reply_done"; data: { message: Message } }
   | { event: "reply_error"; data: { message: Message; error: { code: string; message: string; retryable: boolean } } }
+  /** The reply failed for now; she answers later (it arrives by polling). */
+  | { event: "reply_deferred"; data: { id: number } }
   | { event: "system_message"; data: { message: Message; paused: boolean } }
   | { event: "error"; data: { error: { code: string; message: string } } };
 
@@ -197,7 +199,8 @@ export const api = {
     list: () => request<{ moments: Moment[] }>("GET", "/moments").then((r) => r.moments),
   },
   availability: {
-    get: () => request<{ availability: Availability }>("GET", "/companion/availability").then((r) => r.availability),
+    /** Her availability, and the model's status (online or not) with it. */
+    get: () => request<{ availability: Availability; ai?: AIStatus }>("GET", "/companion/availability"),
     /** state: "available" brings her back, "sleeping" lets her rest, "" clears; paused pauses adaptive behaviour until morning. */
     update: (p: { state?: "" | "available" | "away" | "sleeping"; paused?: boolean }) =>
       request<{ availability: Availability }>("PATCH", "/companion/availability/preferences", p).then((r) => r.availability),
