@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"time"
@@ -64,12 +65,19 @@ func New(cfg config.Config, db *pgxpool.Pool, v *vault.Vault, log *slog.Logger, 
 		a.Memories.Embedder = &ai.Embedder{BaseURL: cfg.Embedding.BaseURL, APIKey: cfg.Embedding.APIKey, Model: cfg.Embedding.Model}
 	}
 	a.Chat = &conversation.Service{DB: db, Companions: a.Companions, Memories: a.Memories, Vault: v, Provider: opt.ChatProvider,
-		AI: cfg.Chat, PromptStyle: cfg.PromptStyle, Safety: safety.Rules{}, Resources: cfg.CrisisResources, Log: log}
+		AI: cfg.Chat, PromptStyle: cfg.PromptStyle, Safety: safety.Rules{}, Resources: cfg.CrisisResources, Log: log,
+		ExtractMemories: cfg.MemoryExtraction, DeferReplies: cfg.DeferFailedReplies}
 	extractor := &memory.Extractor{Store: a.Memories, Provider: opt.UtilityProvider, MinConfidence: 0.6}
 	summarizer := &conversation.Summarizer{Svc: a.Chat, Provider: opt.UtilityProvider}
+	extract := extractor.Run
+	if !cfg.MemoryExtraction {
+		// Jobs queued before it was turned off finish without running.
+		extract = func(context.Context, json.RawMessage) error { return nil }
+	}
 	a.Worker = &jobs.Worker{DB: db, Log: log, Handlers: map[string]jobs.Handler{
-		jobs.KindExtractMemories: extractor.Run,
+		jobs.KindExtractMemories: extract,
 		jobs.KindSummarize:       summarizer.Run,
+		jobs.KindLateReply:       a.Chat.LateReply,
 	}}
 	a.Scheduler = &scheduler.Proactive{DB: db, Gen: a.Chat, Memories: a.Memories, Log: log, MinInactive: 3 * time.Hour,
 		MinUserMessages: 4, MinGap: 3 * time.Hour}
@@ -122,7 +130,7 @@ func (a *App) Handler() http.Handler {
 	private("DELETE /api/memories", memH.DeleteAll)
 	private("GET /api/moments", memH.Moments)
 
-	rhythmH := &rhythm.Handlers{DB: a.DB}
+	rhythmH := &rhythm.Handlers{DB: a.DB, AI: a.Chat.AIStatus}
 	private("GET /api/companion/availability", rhythmH.Availability)
 	private("PATCH /api/companion/availability/preferences", rhythmH.UpdateAvailability)
 	private("GET /api/companion/daily-rhythm", rhythmH.Get)

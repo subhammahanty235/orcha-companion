@@ -37,6 +37,8 @@ const MaxMessageChars = 4000
 //	delta          {id, text}            a piece of the reply
 //	reply_done     {message}             the finished reply
 //	reply_error    {message, error}      the reply failed; it can be retried
+//	reply_deferred {id}                  the reply failed for now; the placeholder is
+//	                                     deleted and she replies later (late.go)
 //	system_message {message, paused}     a code-layer safety response
 type Emit func(event string, data any)
 
@@ -52,6 +54,12 @@ type Service struct {
 	Safety      safety.Checker
 	Resources   string
 	Log         *slog.Logger
+	// ExtractMemories queues memory extraction after each reply.
+	ExtractMemories bool
+	// DeferReplies sends temporarily failed replies later (see late.go).
+	DeferReplies bool
+
+	health modelHealth
 }
 
 // Errors returned before a reply starts.
@@ -68,7 +76,7 @@ func (s *Service) AIStatus() map[string]any {
 	if s.Provider == nil {
 		return map[string]any{"configured": false}
 	}
-	return map[string]any{"configured": true, "streaming": s.Provider.Streams()}
+	return map[string]any{"configured": true, "streaming": s.Provider.Streams(), "online": s.Online()}
 }
 
 func validateContent(content string) (string, error) {
@@ -306,6 +314,16 @@ func (s *Service) buildRequest(ctx context.Context, user *auth.User, conv *Conve
 func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversation, userMsg, reply *Message, emit Emit) {
 	fail := func(kind ai.ErrorKind, err error) {
 		s.Log.Warn("reply failed", "kind", kind, "err", err, "provider", s.Provider.Name())
+		if kind == ai.KindUnavailable {
+			s.noteModel(false)
+		}
+		if s.DeferReplies && transient(kind) {
+			derr := s.deferReply(ctx, user.ID, reply, emit)
+			if derr == nil {
+				return
+			}
+			s.Log.Error("defer reply", "err", derr)
+		}
 		reply.Status, reply.ErrorCode, reply.Content = "failed", string(kind), ""
 		if _, dbErr := s.DB.Exec(context.WithoutCancel(ctx), `UPDATE messages SET status = 'failed', error_code = $2, content_enc = NULL, updated_at = now()
 			WHERE id = $1`, reply.ID, string(kind)); dbErr != nil {
@@ -381,9 +399,18 @@ func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversat
 		fail(ai.KindUnavailable, err)
 		return
 	}
+	s.noteModel(true)
 	emit("reply_done", map[string]any{"message": reply})
-	// Batch extraction: one queued job absorbs further turns for 30 s.
-	if err := jobs.Enqueue(ctx, s.DB, jobs.KindExtractMemories, memory.Payload(user.ID), "extract:"+user.ID, 30*time.Second); err != nil {
+	s.queueExtraction(ctx, user.ID)
+}
+
+// queueExtraction batches memory extraction: one queued job absorbs further
+// turns for 30 s.
+func (s *Service) queueExtraction(ctx context.Context, userID string) {
+	if !s.ExtractMemories {
+		return
+	}
+	if err := jobs.Enqueue(ctx, s.DB, jobs.KindExtractMemories, memory.Payload(userID), "extract:"+userID, 30*time.Second); err != nil {
 		s.Log.Warn("enqueue memory extraction", "err", err)
 	}
 }

@@ -22,6 +22,7 @@ import (
 const (
 	KindExtractMemories = "extract_memories"
 	KindSummarize       = "summarize_conversation"
+	KindLateReply       = "late_reply"
 )
 
 // Handler runs one job.
@@ -31,9 +32,15 @@ type Handler func(ctx context.Context, payload json.RawMessage) error
 // is still queued absorbs this one, so a burst of messages produces a single
 // extraction run.
 func Enqueue(ctx context.Context, db database.DB, kind string, payload json.RawMessage, dedupeKey string, delay time.Duration) error {
-	_, err := db.Exec(ctx, `INSERT INTO jobs (kind, payload, dedupe_key, run_at) VALUES ($1, $2, $3, now() + $4::interval)
+	return EnqueueAttempts(ctx, db, kind, payload, dedupeKey, delay, 5)
+}
+
+// EnqueueAttempts is Enqueue with a custom number of attempts. Retries back
+// off 30 s, 1, 2, 4, 8, 16, 32, 64 minutes.
+func EnqueueAttempts(ctx context.Context, db database.DB, kind string, payload json.RawMessage, dedupeKey string, delay time.Duration, maxAttempts int) error {
+	_, err := db.Exec(ctx, `INSERT INTO jobs (kind, payload, dedupe_key, run_at, max_attempts) VALUES ($1, $2, $3, now() + $4::interval, $5)
 		ON CONFLICT (kind, dedupe_key) WHERE status = 'queued' AND dedupe_key <> '' DO NOTHING`,
-		kind, payload, dedupeKey, fmt.Sprintf("%d milliseconds", delay.Milliseconds()))
+		kind, payload, dedupeKey, fmt.Sprintf("%d milliseconds", delay.Milliseconds()), maxAttempts)
 	return err
 }
 

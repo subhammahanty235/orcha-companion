@@ -92,7 +92,7 @@ func setup(t *testing.T, withProvider bool) *env {
 		t.Fatal(err)
 	}
 	cfg := config.Config{Env: "test", AppBaseURL: "http://localhost:3000", AllowedOrigins: []string{"http://localhost:3000"},
-		SessionTTL: time.Hour, PromptStyle: "rich",
+		SessionTTL: time.Hour, PromptStyle: "rich", MemoryExtraction: true,
 		Chat:            config.AI{Provider: "fake", ContextTokens: 4000, MaxOutputTokens: 200, Timeout: 10 * time.Second},
 		CrisisResources: "Call 112."}
 	fp := &fakeProvider{reply: func(ai.ChatRequest) ([]string, error) { return []string{"heyy ", "how was ", "ur day?"}, nil }}
@@ -674,5 +674,133 @@ func TestRepeatedReplyIsRegenerated(t *testing.T) {
 	msgs := page["messages"].([]any)
 	if len(msgs) != 4 || msgs[3].(map[string]any)["content"] != "wait it's only 6 lol" {
 		t.Fatalf("messages = %v", msgs)
+	}
+}
+
+func TestFailedReplyIsSentLate(t *testing.T) {
+	e := setup(t, true)
+	e.app.Chat.DeferReplies = true
+	ctx := context.Background()
+	u := e.register(t)
+	u.do("POST", "/api/companion", companionPayload())
+	runLate := func() {
+		t.Helper()
+		if _, err := e.app.DB.Exec(ctx, `UPDATE jobs SET run_at = now() WHERE kind = $1 AND status = 'queued'`, jobs.KindLateReply); err != nil {
+			t.Fatal(err)
+		}
+		if ran, err := e.app.Worker.RunOne(ctx); err != nil || !ran {
+			t.Fatalf("worker: ran=%v err=%v", ran, err)
+		}
+	}
+	messages := func() []any {
+		_, page := u.do("GET", "/api/conversation/messages", nil)
+		return page["messages"].([]any)
+	}
+
+	// The model is down: no error is shown and no reply is stored.
+	e.provider.reply = func(ai.ChatRequest) ([]string, error) {
+		return nil, &ai.Error{Kind: ai.KindUnavailable, Message: "could not reach the model API"}
+	}
+	_, evs := u.stream("/api/conversation/messages/stream", map[string]string{"content": "had lunch?"})
+	if last := evs[len(evs)-1]; last.name != "reply_deferred" {
+		t.Fatalf("last event = %s", last.name)
+	}
+	if ms := messages(); len(ms) != 1 {
+		t.Fatalf("messages after deferral = %v", ms)
+	}
+	// Still down when the job runs: it stays queued for another try.
+	runLate()
+	var status string
+	_ = e.app.DB.QueryRow(ctx, `SELECT status FROM jobs WHERE kind = $1`, jobs.KindLateReply).Scan(&status)
+	if status != "queued" || len(messages()) != 1 {
+		t.Fatalf("job status = %s", status)
+	}
+	// Back up: she replies with an apology first.
+	e.provider.reply = func(ai.ChatRequest) ([]string, error) { return []string{"not yet, starving lol"}, nil }
+	runLate()
+	ms := messages()
+	if len(ms) != 2 {
+		t.Fatalf("messages = %v", ms)
+	}
+	late := ms[1].(map[string]any)
+	lines := strings.Split(late["content"].(string), "\n")
+	if late["sender_type"] != "companion" || late["occasion"] != "late" || len(lines) != 2 ||
+		lines[1] != "not yet, starving lol" || !strings.Contains(lines[0], "sorry") {
+		t.Fatalf("late reply = %v", late)
+	}
+
+	// If she replied in the meantime, the late job does nothing.
+	e.provider.reply = func(ai.ChatRequest) ([]string, error) { return nil, &ai.Error{Kind: ai.KindTimeout} }
+	u.stream("/api/conversation/messages/stream", map[string]string{"content": "u there?"})
+	e.provider.reply = func(ai.ChatRequest) ([]string, error) { return []string{"yes, here"}, nil }
+	u.stream("/api/conversation/messages/stream", map[string]string{"content": "hello??"})
+	runLate()
+	if ms := messages(); len(ms) != 5 || ms[4].(map[string]any)["content"] != "yes, here" {
+		t.Fatalf("messages = %v", ms)
+	}
+
+	// A permanent error (bad API key) still shows the error.
+	e.provider.reply = func(ai.ChatRequest) ([]string, error) { return nil, &ai.Error{Kind: ai.KindAuth, Status: 401} }
+	_, evs = u.stream("/api/conversation/messages/stream", map[string]string{"content": "hi"})
+	if last := evs[len(evs)-1]; last.name != "reply_error" {
+		t.Fatalf("auth failure: last event = %s", last.name)
+	}
+}
+
+func TestMemoryExtractionOff(t *testing.T) {
+	e := setup(t, true)
+	e.app.Chat.ExtractMemories = false
+	u := e.register(t)
+	u.do("POST", "/api/companion", companionPayload())
+	u.stream("/api/conversation/messages/stream", map[string]string{"content": "hey"})
+	var n int
+	_ = e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM jobs WHERE kind = $1`, jobs.KindExtractMemories).Scan(&n)
+	if n != 0 {
+		t.Fatalf("extraction jobs = %d, want 0", n)
+	}
+}
+
+func TestAdultAppearanceNeedsAgeVerification(t *testing.T) {
+	e := setup(t, true)
+	c := e.register(t)
+	adult := companionPayload()
+	app := adult["appearance"].(map[string]any)
+	app["outfit"], app["bust"], app["full_body"] = "bikini", "large", true
+
+	// Self-declared 18+ is not enough: create and update both refuse.
+	code, out := c.do("POST", "/api/companion", adult)
+	if code != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(out), "age verification") {
+		t.Fatalf("unverified create: %d %v", code, out)
+	}
+	if code, out := c.do("POST", "/api/companion", companionPayload()); code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, out)
+	}
+	if code, _ := c.do("PATCH", "/api/companion/appearance", app); code != http.StatusUnprocessableEntity {
+		t.Fatalf("unverified update: %d", code)
+	}
+	_, me := c.do("GET", "/api/auth/me", nil)
+	user := me["user"].(map[string]any)
+	if user["age_verified"] != false {
+		t.Fatalf("age_verified before check: %v", user["age_verified"])
+	}
+
+	if _, err := e.app.DB.Exec(context.Background(), `UPDATE users SET age_verified_at = now() WHERE id = $1`, user["id"]); err != nil {
+		t.Fatal(err)
+	}
+	code, out = c.do("PATCH", "/api/companion/appearance", app)
+	if code != http.StatusOK {
+		t.Fatalf("verified update: %d %v", code, out)
+	}
+	got := out["companion"].(map[string]any)["appearance"].(map[string]any)
+	if got["outfit"] != "bikini" || got["bust"] != "large" || got["full_body"] != true {
+		t.Fatalf("saved appearance: %v", got)
+	}
+
+	// An age flag from the chat takes the adult options away again.
+	if _, err := e.app.DB.Exec(context.Background(), `UPDATE users SET age_flagged_at = now() WHERE id = $1`, user["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := c.do("PATCH", "/api/companion/appearance", app); code != http.StatusUnprocessableEntity {
+		t.Fatalf("flagged update: %d", code)
 	}
 }

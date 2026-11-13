@@ -243,3 +243,24 @@ func (e *Embedder) Embed(ctx context.Context, inputs []string) ([][]float32, err
 	}
 	return vecs, nil
 }
+
+// Ping reports whether the model server answers. llama-server returns 503
+// from /v1/models while the model is loading.
+func (p *OpenAICompatible) Ping(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.BaseURL+"/v1/models", nil)
+	if err != nil {
+		return err
+	}
+	if p.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+p.APIKey)
+	}
+	resp, err := p.client().Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("model server: %s", resp.Status)
+	}
+	return nil
+}

@@ -64,6 +64,13 @@ type Config struct {
 	RunWorkers     bool
 	// TrustProxy makes rate limits use X-Real-IP from a reverse proxy.
 	TrustProxy bool
+	// MemoryExtraction saves memories from chats with the utility model.
+	// Turn it off when the utility model can't produce the JSON.
+	MemoryExtraction bool
+	// DeferFailedReplies hides replies that fail for a temporary reason
+	// (model unreachable, timeout, busy) and sends them later, with a short
+	// apology, instead of showing an error.
+	DeferFailedReplies bool
 
 	// PromptStyle is "rich" (detailed system prompt, for large models) or
 	// "compact" (the one-line persona config the Orcha fine-tune was trained on).
@@ -100,14 +107,16 @@ func (c Config) Production() bool { return c.Env == "production" }
 func Load() (Config, error) {
 	env := get("APP_ENV", "development")
 	c := Config{
-		Env:          env,
-		HTTPAddr:     get("HTTP_ADDR", "127.0.0.1:8090"),
-		DatabaseURL:  os.Getenv("DATABASE_URL"),
-		AppBaseURL:   strings.TrimRight(get("APP_BASE_URL", "http://localhost:3000"), "/"),
-		CookieSecure: getBool("COOKIE_SECURE", env == "production"),
-		RunWorkers:   getBool("RUN_WORKERS", true),
-		TrustProxy:   getBool("TRUST_PROXY", false),
-		PromptStyle:  get("AI_PROMPT_STYLE", "rich"),
+		Env:                env,
+		HTTPAddr:           get("HTTP_ADDR", "127.0.0.1:8090"),
+		DatabaseURL:        os.Getenv("DATABASE_URL"),
+		AppBaseURL:         strings.TrimRight(get("APP_BASE_URL", "http://localhost:3000"), "/"),
+		CookieSecure:       getBool("COOKIE_SECURE", env == "production"),
+		RunWorkers:         getBool("RUN_WORKERS", true),
+		TrustProxy:         getBool("TRUST_PROXY", false),
+		MemoryExtraction:   getBool("MEMORY_EXTRACTION", true),
+		DeferFailedReplies: getBool("DEFER_FAILED_REPLIES", true),
+		PromptStyle:        get("AI_PROMPT_STYLE", "rich"),
 		Embedding: Embedding{
 			BaseURL: strings.TrimRight(os.Getenv("EMBEDDING_BASE_URL"), "/"),
 			APIKey:  os.Getenv("EMBEDDING_API_KEY"),

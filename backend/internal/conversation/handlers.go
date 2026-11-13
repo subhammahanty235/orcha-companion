@@ -101,6 +101,8 @@ func (h *Handlers) Send(w http.ResponseWriter, r *http.Request) {
 		case "reply_error":
 			out["reply"], out["error"] = d["message"], d["error"]
 			status = http.StatusBadGateway
+		case "reply_deferred":
+			out["reply_deferred"] = true
 		}
 	})
 	if err != nil {

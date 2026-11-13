@@ -11,7 +11,12 @@ import (
 )
 
 // Handlers exposes /api/companion/availability and /api/companion/daily-rhythm.
-type Handlers struct{ DB *pgxpool.Pool }
+type Handlers struct {
+	DB *pgxpool.Pool
+	// AI reports the chat model's status (configured, online), sent with
+	// her availability so the app can show her offline when it is down.
+	AI func() map[string]any
+}
 
 func (h *Handlers) load(w http.ResponseWriter, r *http.Request) (Config, string, bool) {
 	uid := auth.UserFrom(r.Context()).ID
@@ -50,7 +55,11 @@ func (h *Handlers) Availability(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"availability": availabilityOf(c, uid, time.Now())})
+	out := map[string]any{"availability": availabilityOf(c, uid, time.Now())}
+	if h.AI != nil {
+		out["ai"] = h.AI()
+	}
+	httpx.JSON(w, http.StatusOK, out)
 }
 
 // UpdateAvailability handles PATCH /api/companion/availability/preferences:
