@@ -173,6 +173,11 @@ func (p *Proactive) decide(ctx context.Context, c candidate, cfg rhythm.Config, 
 	if f.unanswered() {
 		return nil, nil
 	}
+	// The user's last message still waits for her reply (she was asleep, or
+	// a late reply is queued): that reply comes first, not a new opener.
+	if f.lastSender == "user" {
+		return nil, nil
+	}
 	// 2. Follow up yesterday's plan or event, once.
 	if cfg.KindOn("follow_up") {
 		for _, m := range moments {

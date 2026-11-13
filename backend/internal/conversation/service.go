@@ -124,6 +124,12 @@ func (s *Service) Send(ctx context.Context, user *auth.User, content string, emi
 	case safety.Crisis:
 		sysText = safety.CrisisReply(s.Resources)
 	}
+	// At night she may be asleep: no reply now, or one after she wakes
+	// (night.go). Safety responses above always go out at once.
+	action, wakeAt := replyNow, time.Time{}
+	if verdict.Category == safety.None {
+		action, wakeAt = s.planNight(ctx, user.ID, conv.ID, content)
+	}
 	// Encrypt before the transaction: creating the user's key on first use
 	// must not be rolled back with it.
 	contentEnc, err := s.Vault.Seal(ctx, user.ID, vault.Message, content)
@@ -159,6 +165,9 @@ func (s *Service) Send(ctx context.Context, user *auth.User, content string, emi
 		case safety.Crisis:
 			reply, err = insertSystem(ctx, tx, conv.ID, userMsg.ID, sysEnc)
 		default:
+			if action != replyNow {
+				return nil
+			}
 			reply, err = scanMessage(tx.QueryRow(ctx, `INSERT INTO messages (conversation_id, sender_type, kind, status, reply_to_id)
 				VALUES ($1, 'companion', 'chat', 'streaming', $2) RETURNING `+msgCols, conv.ID, userMsg.ID))
 		}
@@ -170,12 +179,21 @@ func (s *Service) Send(ctx context.Context, user *auth.User, content string, emi
 	if err != nil {
 		return err
 	}
-	userMsg.Content, reply.Content = content, sysText
+	userMsg.Content = content
+	if reply != nil {
+		reply.Content = sysText
+	}
 	s.touch(ctx, user.ID)
 	emit("user_message", map[string]any{"message": userMsg})
 	if verdict.Category != safety.None {
 		s.Log.Info("safety response", "category", verdict.Category, "user", user.ID)
 		emit("system_message", map[string]any{"message": reply, "paused": verdict.Category == safety.Underage})
+		return nil
+	}
+	if action != replyNow {
+		if err := s.applyNight(ctx, user.ID, action, wakeAt); err != nil {
+			s.Log.Warn("night", "err", err)
+		}
 		return nil
 	}
 	emit("reply_start", map[string]any{"message": reply})
@@ -240,6 +258,12 @@ func (s *Service) touch(ctx context.Context, userID string) {
 // unprompted leaves out her simulated state: the note for the unprompted
 // message already says what is going on.
 func (s *Service) buildRequest(ctx context.Context, user *auth.User, conv *Conversation, query string, upTo int64, unprompted bool) (ai.ChatRequest, int64, error) {
+	return s.buildRequestWith(ctx, user, conv, query, upTo, unprompted, "")
+}
+
+// buildRequestWith is buildRequest with her simulated state given by the
+// caller (presOverride) instead of read from her routine.
+func (s *Service) buildRequestWith(ctx context.Context, user *auth.User, conv *Conversation, query string, upTo int64, unprompted bool, presOverride string) (ai.ChatRequest, int64, error) {
 	comp, err := s.Companions.Get(ctx, user.ID)
 	if err != nil {
 		return ai.ChatRequest{}, 0, err
@@ -266,8 +290,8 @@ func (s *Service) buildRequest(ctx context.Context, user *auth.User, conv *Conve
 	if err != nil {
 		return ai.ChatRequest{}, 0, err
 	}
-	pres := ""
-	if !unprompted {
+	pres := presOverride
+	if pres == "" && !unprompted {
 		pres = presence(rc, user.ID)
 	}
 	in := persona.Input{Companion: comp, UserName: user.DisplayName, Memories: mems, Moments: moments, Presence: pres, Summary: summary,

@@ -90,6 +90,9 @@ func (s *Service) deferReply(ctx context.Context, userID string, reply *Message,
 func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error {
 	var p struct {
 		UserID string `json:"user_id"`
+		// Woke: she was asleep (night.go) and answers after waking up,
+		// without the "sorry, was busy" line.
+		Woke bool `json:"woke"`
 	}
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return err
@@ -126,7 +129,11 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 	if err != nil {
 		return err
 	}
-	req, _, err := s.buildRequest(ctx, &u, conv, content, lastID, false)
+	pres := ""
+	if p.Woke {
+		pres = wakeNote
+	}
+	req, _, err := s.buildRequestWith(ctx, &u, conv, content, lastID, false, pres)
 	if err != nil {
 		return err
 	}
@@ -153,7 +160,7 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 	if err != nil {
 		return err
 	}
-	if line := lateLine(comp.Personality.Language, lastID); line != "" {
+	if line := lateLine(comp.Personality.Language, lastID); line != "" && !p.Woke {
 		text = line + "\n" + text
 	}
 	sealed, err := s.Vault.Seal(ctx, u.ID, vault.Message, text)
@@ -169,7 +176,7 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 		return err
 	}
 	if tag.RowsAffected() == 1 {
-		s.Log.Info("late reply sent", "user", u.ID)
+		s.Log.Info("late reply sent", "user", u.ID, "woke", p.Woke)
 		s.queueExtraction(ctx, u.ID)
 	}
 	return nil
