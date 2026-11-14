@@ -233,6 +233,17 @@ export function AppearanceEditor({ value, onChange, section }: { value: Appearan
         </div>
       </Group>
       <ColorRow label="Outfit colour" colors={OUTFIT_COLORS} value={value.outfit_color} onChange={(c) => set("outfit_color", c)} />
+      <div className="grid gap-1">
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="daily-look" className="text-[13px] text-foreground/90">New look every day</Label>
+          <Switch id="daily-look" checked={!value.fixed_look} onCheckedChange={(v) => set("fixed_look", !v)} />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {value.fixed_look
+            ? "She wears this outfit every day. You can still ask her in chat to change for the day."
+            : "Each morning she picks her own outfit and colour (this one comes up often). Ask her in chat to wear something else for the day."}
+        </p>
+      </div>
       <Group title="Overall style">
         <div className="grid grid-cols-2 gap-2">
           {STYLES.map((s) => (

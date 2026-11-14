@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { MEMORY_TYPES } from "@/lib/options";
 import { cn } from "@/lib/utils";
 import type { Memory, Message } from "@/types";
+import { todaysAppearance } from "@/lib/look";
 
 function greeting() {
   const h = new Date().getHours();
@@ -61,7 +62,7 @@ export default function HomePage() {
           </span>
         </Link>
         <div className="surface relative h-72 overflow-hidden md:h-auto xl:hidden">
-          {companion ? <CompanionAvatar appearance={companion.appearance} framing="portrait" /> : <Skeleton className="h-full w-full" />}
+          {companion ? <CompanionAvatar appearance={todaysAppearance(companion)} framing="portrait" live /> : <Skeleton className="h-full w-full" />}
         </div>
         <div className="surface hidden flex-col justify-between p-6 xl:flex">
           <Sparkles className="size-5 text-primary" />

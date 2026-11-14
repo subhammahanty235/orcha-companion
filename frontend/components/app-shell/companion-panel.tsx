@@ -10,6 +10,7 @@ import { MODES, traitSummary } from "@/lib/options";
 import { StatusIndicator } from "@/components/rhythm/status-indicator";
 import { UpcomingMoments } from "./upcoming-moments";
 import { cn } from "@/lib/utils";
+import { todaysAppearance } from "@/lib/look";
 
 /** The right-hand companion panel: avatar, status and shortcuts. */
 export function CompanionPanel({ className }: { className?: string }) {
@@ -28,7 +29,7 @@ export function CompanionPanel({ className }: { className?: string }) {
   return (
     <div className={cn("flex flex-col gap-5 p-5", className)}>
       <div className="surface relative h-[min(52vh,460px)] min-h-[320px] overflow-hidden">
-        <CompanionAvatar appearance={companion.appearance} framing="bust" interactive reactive greet />
+        <CompanionAvatar appearance={todaysAppearance(companion)} framing="bust" interactive reactive greet live />
       </div>
       <div>
         <div className="flex items-center justify-between gap-3">

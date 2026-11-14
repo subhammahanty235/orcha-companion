@@ -35,6 +35,7 @@ export function CompanionAvatar({
   gesture,
   greet,
   reactive,
+  live,
 }: {
   appearance: Appearance;
   framing?: Framing;
@@ -48,12 +49,15 @@ export function CompanionAvatar({
   greet?: boolean;
   /** React to the conversation: thoughtful while replying, happy when the reply lands. */
   reactive?: boolean;
+  /** Her live avatar: fades out while she is getting changed into an outfit the user asked for. */
+  live?: boolean;
 }) {
   // Adult options only render for age-verified users (e.g. after a later age flag).
   const verified = !!useSession().user?.age_verified;
   const look = verified ? appearance : withoutAdultOptions(appearance);
   const ctx = useCompanionMaybe();
   const replying = reactive ? !!ctx?.replying : false;
+  const changing = !!live && ctx?.presence?.kind === "changing";
   const state = reactive ? ctx?.presence?.state : undefined;
   // While she replies she is awake, whatever her routine says.
   const mood: Mood = replying || !state || state === "available" ? "awake" : state === "busy" || state === "away" ? "away" : state;
@@ -74,9 +78,15 @@ export function CompanionAvatar({
   return (
     <div className={cn("relative h-full w-full", className)}>
       {glow && <div aria-hidden className="glow-backdrop pointer-events-none absolute inset-0" />}
+      {changing && (
+        <div className="absolute inset-0 z-10 grid place-items-center p-6 text-center animate-in fade-in-0 duration-1000">
+          <p className="text-sm text-muted-foreground">Getting changed… back in a few minutes</p>
+        </div>
+      )}
       <div
         className={cn(
           "absolute inset-0 transition-[filter,opacity] duration-1000",
+          changing && "pointer-events-none opacity-0 blur-sm",
           mood === "sleeping" && "opacity-90 brightness-[0.82] saturate-[0.8]",
           mood === "resting" && "brightness-[0.92] saturate-[0.9]",
           mood === "away" && "opacity-[0.92]",

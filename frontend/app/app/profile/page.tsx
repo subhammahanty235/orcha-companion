@@ -15,6 +15,7 @@ import { api, ApiError, errorMessage } from "@/lib/api";
 import { COMM_STYLES, LANGUAGES, MODES, TRAITS } from "@/lib/options";
 import { cn } from "@/lib/utils";
 import type { Identity } from "@/types";
+import { todaysAppearance } from "@/lib/look";
 
 export default function ProfilePage() {
   const { companion, setCompanion } = useCompanion();
@@ -55,7 +56,7 @@ export default function ProfilePage() {
     <Page className="max-w-5xl">
       <div className="grid gap-6 md:grid-cols-[340px_1fr]">
         <div className="surface relative h-[420px] overflow-hidden md:sticky md:top-6">
-          <CompanionAvatar appearance={companion.appearance} framing="bust" interactive />
+          <CompanionAvatar appearance={todaysAppearance(companion)} framing="bust" interactive live />
         </div>
         <div className="grid content-start gap-5">
           {editing ? (

@@ -37,6 +37,18 @@ export const PRESENCE: Record<PresenceState, { label: string; description: (name
   },
 };
 
+/** While she changes into an outfit the user asked for (an app-set "away"). */
+const CHANGING = {
+  label: "Getting changed",
+  description: (n: string) => `${n}'s changing into the outfit you asked for. She'll be right back.`,
+};
+
+/** Label, description and colours for her current status (getting changed has its own copy). */
+export function presenceCopy(a: Availability | null) {
+  const p = PRESENCE[a?.state ?? "available"];
+  return a?.kind === "changing" ? { ...p, ...CHANGING } : p;
+}
+
 export function timeOf(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
@@ -48,6 +60,8 @@ export function presenceReason(a: Availability): string {
     case "always":
       return "Adaptive availability is off, so she's around whenever you are.";
     case "override":
+      if (a.kind === "changing") return until ? "Back in a few minutes, in her new look." : "Back in a few minutes.";
+      if (a.kind === "sleep") return until ? `You both said good night. She's usually up around ${until}.` : "You both said good night.";
       return until ? `You set this. It lasts until about ${until}.` : "You set this.";
     case "paused":
       return a.paused_until ? `Her routine is paused until ${timeOf(a.paused_until)}.` : "Her routine is paused.";
@@ -73,4 +87,5 @@ export const OCCASION_LABEL: Record<Occasion, string> = {
   back: "Back again",
   wind_down: "Winding down",
   goodnight: "Heading to rest",
+  changed: "New look",
 };

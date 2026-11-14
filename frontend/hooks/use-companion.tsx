@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { PRESENCE } from "@/lib/presence";
+import { presenceCopy } from "@/lib/presence";
 import type { AIStatus, Availability, Companion } from "@/types";
 
 /** What the small status dot shows. */
@@ -85,6 +85,13 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     if (wasReplying.current && !replying) void refreshPresence();
     wasReplying.current = replying;
   }, [replying, refreshPresence]);
+  // Back from getting changed: load her new look.
+  const changing = presence?.kind === "changing";
+  const wasChanging = useRef(false);
+  useEffect(() => {
+    if (wasChanging.current && !changing) void reload();
+    wasChanging.current = changing;
+  }, [changing, reload]);
 
   const value = useMemo<CompanionValue>(() => {
     const state = presence?.state ?? "available";
@@ -98,7 +105,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
           : state === "busy" || state === "away"
             ? "away"
             : state;
-    const availabilityLabel = !ai?.configured ? "Not connected" : offline ? "Offline" : replying ? "Typing…" : PRESENCE[state].label;
+    const availabilityLabel = !ai?.configured ? "Not connected" : offline ? "Offline" : replying ? "Typing…" : presenceCopy(presence).label;
     return {
       companion, ai, offline, error, setCompanion, reload, replying, setReplying, availability, availabilityLabel,
       presence, setPresence, refreshPresence,

@@ -5,6 +5,7 @@ import type {
   Appearance,
   Billing,
   Companion,
+  Look,
   Identity,
   Memory,
   Message,
@@ -136,6 +137,10 @@ export type CreateCompanionInput = Identity & {
 
 export type RhythmPatch = Partial<Pick<DailyRhythm, "adaptive" | "routine" | "proactive" | "quiet_hours">>;
 
+/** Companion endpoints also send what she wears today; it travels on the companion. */
+type CompanionResponse = { companion: Companion; today?: Look };
+const withToday = (r: CompanionResponse): Companion => ({ ...r.companion, today: r.today });
+
 type Session = { user: User; has_companion: boolean };
 
 export type MemoryInput = {
@@ -156,18 +161,14 @@ export const api = {
     reset: (token: string, password: string) => request<void>("POST", "/auth/reset-password", { token, password }),
   },
   companion: {
-    get: () => request<{ companion: Companion }>("GET", "/companion").then((r) => r.companion),
-    create: (input: CreateCompanionInput) =>
-      request<{ companion: Companion }>("POST", "/companion", input).then((r) => r.companion),
-    updateIdentity: (input: Identity) =>
-      request<{ companion: Companion }>("PATCH", "/companion", input).then((r) => r.companion),
-    updateAppearance: (a: Appearance) =>
-      request<{ companion: Companion }>("PATCH", "/companion/appearance", a).then((r) => r.companion),
-    updatePersonality: (p: Personality) =>
-      request<{ companion: Companion }>("PATCH", "/companion/personality", p).then((r) => r.companion),
-    updateRelationship: (r: Relationship) =>
-      request<{ companion: Companion }>("PATCH", "/companion/preferences", r).then((x) => x.companion),
+    get: () => request<CompanionResponse>("GET", "/companion").then(withToday),
+    create: (input: CreateCompanionInput) => request<CompanionResponse>("POST", "/companion", input).then(withToday),
+    updateIdentity: (input: Identity) => request<CompanionResponse>("PATCH", "/companion", input).then(withToday),
+    updateAppearance: (a: Appearance) => request<CompanionResponse>("PATCH", "/companion/appearance", a).then(withToday),
+    updatePersonality: (p: Personality) => request<CompanionResponse>("PATCH", "/companion/personality", p).then(withToday),
+    updateRelationship: (r: Relationship) => request<CompanionResponse>("PATCH", "/companion/preferences", r).then(withToday),
   },
+
   conversation: {
     get: () =>
       request<{ conversation: { id: string; created_at: string }; message_count: number; ai: AIStatus }>(

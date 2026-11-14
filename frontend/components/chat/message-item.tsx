@@ -12,6 +12,7 @@ import {
   MoonStar,
   RotateCcw,
   ShieldAlert,
+  Shirt,
   Sparkles,
   Sun,
   TriangleAlert,
@@ -34,6 +35,7 @@ const OCCASION_ICON: Record<Occasion, LucideIcon> = {
   back: Sparkles,
   wind_down: Moon,
   goodnight: MoonStar,
+  changed: Shirt,
 };
 
 /** A small contextual label above a message she sent unprompted. */

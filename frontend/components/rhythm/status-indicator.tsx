@@ -9,7 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui-ext/field";
 import { useCompanion } from "@/hooks/use-companion";
 import { api, errorMessage } from "@/lib/api";
-import { PRESENCE, presenceReason } from "@/lib/presence";
+import { PRESENCE, presenceCopy, presenceReason } from "@/lib/presence";
 import { cn } from "@/lib/utils";
 import type { PresenceState } from "@/types";
 
@@ -40,6 +40,7 @@ export function StatusIndicator({ className, align = "start" }: { className?: st
   const [busy, setBusy] = useState<string | null>(null);
   const name = companion?.name ?? "She";
   const state: PresenceState = presence?.state ?? "available";
+  const copy = presenceCopy(presence);
   const notConfigured = ai !== null && !ai.configured;
   const offline = notConfigured || unreachable;
 
@@ -74,8 +75,8 @@ export function StatusIndicator({ className, align = "start" }: { className?: st
           <Popover.Popup className="w-[min(20rem,calc(100vw-2rem))] origin-(--transform-origin) rounded-2xl border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
             <div className="flex items-center gap-2.5">
               {offline ? <span className="size-2 shrink-0 rounded-full bg-zinc-500" aria-hidden /> : <PresenceDot state={state} />}
-              <Popover.Title className={cn("text-sm font-medium", offline ? "text-muted-foreground" : PRESENCE[state].tone)}>
-                {notConfigured ? "Not connected" : offline ? "Offline" : PRESENCE[state].label}
+              <Popover.Title className={cn("text-sm font-medium", offline ? "text-muted-foreground" : copy.tone)}>
+                {notConfigured ? "Not connected" : offline ? "Offline" : copy.label}
               </Popover.Title>
             </div>
             <Popover.Description className="mt-2 text-sm leading-relaxed text-foreground/90">
@@ -83,7 +84,7 @@ export function StatusIndicator({ className, align = "start" }: { className?: st
                 ? `The AI model isn't connected, so ${name} can't reply right now.`
                 : offline
                   ? `${name} is offline right now. You can still write to her; she'll reply as soon as she's back.`
-                  : PRESENCE[state].description(name)}
+                  : copy.description(name)}
             </Popover.Description>
             {presence && !offline && <p className="mt-1.5 text-xs text-muted-foreground">{presenceReason(presence)}</p>}
 

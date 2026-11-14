@@ -19,6 +19,8 @@ export type Appearance = {
   face: Face;
   outfit: Outfit;
   outfit_color: string;
+  /** Keep her in this outfit every day (no daily look). Outfits asked for in chat still apply for the day. */
+  fixed_look?: boolean;
   style: VisualStyle;
   /** Fringe; defaults to side_part when missing. */
   bangs?: Bangs;
@@ -90,7 +92,16 @@ export type Companion = Identity & {
   relationship: Relationship;
   created_at: string;
   updated_at: string;
+  /** What she wears today (sent with every companion response; not part of the saved appearance). */
+  today?: Look;
 };
+
+/**
+ * Her look for the day, on top of the saved appearance: her daily pick, an
+ * outfit the user asked for in chat (until her next wake-up), or the saved
+ * look when fixed_look is on.
+ */
+export type Look = { outfit: Outfit; outfit_color: string; source: "saved" | "daily" | "asked" };
 
 /** Her simulated availability. The backend decides it; the UI only shows it. */
 export type PresenceState = "available" | "busy" | "away" | "resting" | "sleeping";
@@ -99,7 +110,8 @@ export type Availability = {
   state: PresenceState;
   /** always: adaptive off · override: set by the user · paused · routine · chatting: routine bent for the conversation */
   reason: "always" | "override" | "paused" | "routine" | "chatting";
-  kind?: "day" | "break" | "wind_down" | "sleep";
+  /** changing: she is getting changed into an outfit the user asked for. */
+  kind?: "day" | "break" | "wind_down" | "sleep" | "changing";
   since?: string;
   until?: string;
   adaptive: boolean;
@@ -142,7 +154,7 @@ export type RhythmPreviewItem = {
 export type RhythmPreset = { style: "" | "natural" | "balanced" | "always"; proactive_enabled: boolean };
 
 /** Why she wrote unprompted. */
-export type Occasion = ProactiveKind | "break" | "back" | "wind_down" | "goodnight";
+export type Occasion = ProactiveKind | "break" | "back" | "wind_down" | "goodnight" | "changed";
 
 export type MessageStatus = "complete" | "streaming" | "failed";
 

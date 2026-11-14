@@ -11,6 +11,7 @@ import { useSession } from "@/hooks/use-session";
 import { ThemeSwitch } from "@/components/theme/theme";
 import { cn } from "@/lib/utils";
 import { NAV, isActive } from "./nav";
+import { todaysAppearance } from "@/lib/look";
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -28,7 +29,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       >
         {companion ? (
           <>
-            <AvatarBadge appearance={companion.appearance} name={companion.name} size={40} status={availability} />
+            <AvatarBadge appearance={todaysAppearance(companion)} name={companion.name} size={40} status={availability} />
             <div className="min-w-0">
               <p className="truncate font-medium">{companion.name}</p>
               <p className="truncate text-xs text-muted-foreground">{availabilityLabel}</p>
