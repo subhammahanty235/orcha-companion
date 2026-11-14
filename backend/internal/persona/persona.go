@@ -4,6 +4,7 @@ package persona
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -453,10 +454,23 @@ func partOfDay(h int) string {
 	return "night"
 }
 
+// wantLook reads the outfit from an outfit-request note ("They want to see you in a red saree.").
+var wantLook = regexp.MustCompile(`see you in ([^.;]+)[.;]`)
+
 // compactPresence shortens a presence note for the compact prompt ("" when
 // it is not one it knows, so no empty state line is sent).
 func compactPresence(p string) string {
+	look := ""
+	if m := wantLook.FindStringSubmatch(p); m != nil {
+		look = m[1]
+	}
 	switch {
+	case strings.Contains(p, "go and change"):
+		return "going to change into " + look + " for the user, back in a few minutes"
+	case strings.Contains(p, "not available in the app"):
+		return "user asked for " + look + ", not available; suggest something else"
+	case strings.Contains(p, "already wearing"):
+		return "already wearing " + look + " today"
 	case strings.Contains(p, "woke you"):
 		return "just woke up, sleepy"
 	case strings.Contains(p, "winding down"):

@@ -23,6 +23,8 @@ const (
 	KindExtractMemories = "extract_memories"
 	KindSummarize       = "summarize_conversation"
 	KindLateReply       = "late_reply"
+	// KindOutfitChange: she is back from changing into an outfit the user asked for.
+	KindOutfitChange = "outfit_change"
 )
 
 // Handler runs one job.

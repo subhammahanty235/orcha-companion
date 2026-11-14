@@ -32,7 +32,10 @@ type Appearance struct {
 	Face        string `json:"face"`
 	Outfit      string `json:"outfit"`
 	OutfitColor string `json:"outfit_color"`
-	Style       string `json:"style"`
+	// FixedLook keeps her in this outfit and colour every day. Without it
+	// she picks a daily look (DailyLook) and can change when asked in chat.
+	FixedLook bool   `json:"fixed_look,omitempty"`
+	Style     string `json:"style"`
 	// Bangs is the fringe style; empty means the default (side_part).
 	Bangs      string `json:"bangs,omitempty"`
 	BeautyMark bool   `json:"beauty_mark"`
@@ -96,7 +99,7 @@ type Companion struct {
 var (
 	Hairstyles = []string{"long_straight", "long_wavy", "bob", "ponytail", "bun", "pixie", "curly"}
 	Faces      = []string{"soft", "oval", "heart", "angular"}
-	Outfits    = []string{"open_shirt", "tee", "hoodie", "dress", "blazer", "sweater", "tank", "nightdress", "bikini"}
+	Outfits    = []string{"open_shirt", "tee", "hoodie", "dress", "blazer", "sweater", "tank", "coat", "suit", "saree", "nightdress", "bikini"}
 	Busts      = []string{"", "small", "medium", "large"}
 	Figures    = []string{"", "slim", "curvy"}
 	// AdultOutfits need age verification.

@@ -148,6 +148,10 @@ var occasionNotes = map[string]string{
 	"break": `[App note, not from the user: in your simulated daily routine you are stepping away for a short break. Send a ` +
 		`casual text saying you will be back in a bit. Keep it vague ("taking a little break"); never claim a real physical ` +
 		`activity such as eating, showering or going out.`,
+	// After changing into an outfit the user asked for (outfit.go). The change is real in the app.
+	"changed": `[App note, not from the user: you are back from changing into %s, as the user asked earlier, and the app ` +
+		`now shows you in it. Tell them you are back and playfully ask how you look. Never describe undressing, a real room ` +
+		`or a mirror.`,
 	"back": `[App note, not from the user: your short break in your simulated routine is over. Send a text saying you are ` +
 		`back, picking up the conversation where it was.`,
 	"wind_down": `[App note, not from the user: it is getting late in your simulated routine and you are winding down for ` +

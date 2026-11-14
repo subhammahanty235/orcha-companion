@@ -39,7 +39,7 @@ type Config struct {
 func (c Config) KindOn(kind string) bool { return slices.Contains(c.ProactiveKindsOn, kind) }
 
 const configCols = `adaptive_enabled, wake_minute, sleep_minute, night_routine, breaks_enabled, break_frequency, timezone,
-	quiet_start_hour, quiet_end_hour, paused_until, COALESCE(override_state, ''), override_until, activity_hours,
+	quiet_start_hour, quiet_end_hour, paused_until, COALESCE(override_state, ''), override_until, COALESCE(override_kind, ''), activity_hours,
 	proactive_enabled, proactive_frequency, proactive_kinds, quiet_suppress_notifications, last_active_at, last_state`
 
 // Load reads a user's config.
@@ -50,7 +50,7 @@ func Load(ctx context.Context, db database.DB, userID string) (Config, error) {
 	var last string
 	err := db.QueryRow(ctx, `SELECT `+configCols+` FROM user_rhythm WHERE user_id = $1`, userID).Scan(
 		&c.Adaptive, &wake, &sleep, &c.NightRoutine, &c.Breaks, &c.BreakFrequency, &c.Timezone,
-		&c.QuietStart, &c.QuietEnd, &c.PausedUntil, &override, &c.OverrideUntil, &c.ActivityHours,
+		&c.QuietStart, &c.QuietEnd, &c.PausedUntil, &override, &c.OverrideUntil, &c.OverrideKind, &c.ActivityHours,
 		&c.ProactiveEnabled, &c.ProactiveFrequency, &c.ProactiveKindsOn, &c.SuppressNotifications, &c.LastActive, &last)
 	c.WakeMinute, c.SleepMinute = int(wake), int(sleep)
 	c.OverrideState, c.LastState = State(override), State(last)
@@ -297,7 +297,33 @@ func SetOverride(ctx context.Context, db database.DB, userID string, state State
 		s := string(state)
 		st = &s
 	}
-	_, err := db.Exec(ctx, `UPDATE user_rhythm SET override_state = $2, override_until = $3 WHERE user_id = $1`, userID, st, until)
+	_, err := db.Exec(ctx, `UPDATE user_rhythm SET override_state = $2, override_until = $3, override_kind = NULL WHERE user_id = $1`, userID, st, until)
+	return err
+}
+
+// SetAppOverride sets a state the app chose, with the reason shown as her
+// status kind (e.g. KindChanging).
+func SetAppOverride(ctx context.Context, db database.DB, userID string, state State, until time.Time, kind string) error {
+	_, err := db.Exec(ctx, `UPDATE user_rhythm SET override_state = $2, override_until = $3, override_kind = $4 WHERE user_id = $1`,
+		userID, string(state), until, kind)
+	return err
+}
+
+// EndAppOverride ends an app-set state of this kind (if it is still the one
+// in place) and records her resulting state as already announced, so the
+// availability worker does not also send a "back" message.
+func EndAppOverride(ctx context.Context, db database.DB, userID, kind string, now time.Time) error {
+	c, err := Load(ctx, db, userID)
+	if err != nil {
+		return err
+	}
+	if c.OverrideKind != kind {
+		return nil
+	}
+	c.OverrideState, c.OverrideUntil, c.OverrideKind = "", nil, ""
+	st := Current(c.Settings, userID, now, c.LastActive)
+	_, err = db.Exec(ctx, `UPDATE user_rhythm SET override_state = NULL, override_until = NULL, override_kind = NULL,
+		last_state = $3, last_state_at = $4 WHERE user_id = $1 AND override_kind = $2`, userID, kind, st.State, now)
 	return err
 }
 

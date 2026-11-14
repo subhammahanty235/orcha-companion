@@ -53,7 +53,7 @@ func occasionFor(from rhythm.State, to rhythm.Status) string {
 // records the change and sometimes lets her say so in the conversation.
 func (p *Proactive) Transitions(ctx context.Context, now time.Time) error {
 	// Hand-set states and pauses end on their own.
-	if _, err := p.DB.Exec(ctx, `UPDATE user_rhythm SET override_state = NULL, override_until = NULL WHERE override_until <= $1`, now); err != nil {
+	if _, err := p.DB.Exec(ctx, `UPDATE user_rhythm SET override_state = NULL, override_until = NULL, override_kind = NULL WHERE override_until <= $1`, now); err != nil {
 		return err
 	}
 	if _, err := p.DB.Exec(ctx, `UPDATE user_rhythm SET paused_until = NULL WHERE paused_until <= $1`, now); err != nil {

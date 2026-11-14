@@ -64,6 +64,8 @@ type Settings struct {
 	PausedUntil    *time.Time
 	OverrideState  State
 	OverrideUntil  *time.Time
+	// OverrideKind says why the app set a state ("changing"); empty when the user set it.
+	OverrideKind string
 	// ActivityHours counts the user's messages per local hour (learned).
 	ActivityHours []int32
 }
@@ -204,7 +206,7 @@ func ptr(t time.Time) *time.Time { return &t }
 // Current returns her state at now. lastUser is when the user last wrote.
 func Current(s Settings, seed string, now time.Time, lastUser *time.Time) Status {
 	if s.OverrideState != "" && s.OverrideUntil != nil && now.Before(*s.OverrideUntil) {
-		return Status{State: s.OverrideState, Reason: ReasonOverride, Until: s.OverrideUntil}
+		return Status{State: s.OverrideState, Reason: ReasonOverride, Kind: s.OverrideKind, Until: s.OverrideUntil}
 	}
 	if !s.Adaptive {
 		return Status{State: Available, Reason: ReasonAlways}
@@ -230,6 +232,16 @@ func Current(s Settings, seed string, now time.Time, lastUser *time.Time) Status
 		}
 	}
 	return st
+}
+
+// KindChanging: she is away for a few minutes, changing into an outfit the user asked for.
+const KindChanging = "changing"
+
+// DayStart is the wake-up that starts the waking day containing t. Things
+// that last "for the day" (her look) end at the next one.
+func DayStart(s Settings, t time.Time) time.Time {
+	start, _, _ := dayBounds(s, t)
+	return start
 }
 
 // NextWake is the next time she wakes up after t.

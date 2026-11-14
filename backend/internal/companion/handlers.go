@@ -2,6 +2,7 @@ package companion
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/subhammahanty235/orcha-companion/backend/internal/auth"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/httpx"
@@ -10,12 +11,19 @@ import (
 // Handlers exposes /api/companion.
 type Handlers struct{ Store *Store }
 
-func respond(w http.ResponseWriter, r *http.Request, status int, c *Companion, err error) {
+// respond sends the companion and what she wears today (her saved
+// appearance stays as the user set it; the avatar shows today's look).
+func (h *Handlers) respond(w http.ResponseWriter, r *http.Request, status int, c *Companion, err error) {
 	if err != nil {
 		httpx.WriteErr(w, r, err)
 		return
 	}
-	httpx.JSON(w, status, map[string]any{"companion": c})
+	today, err := TodayLook(r.Context(), h.Store.DB, c.UserID, c.Appearance, time.Now())
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	httpx.JSON(w, status, map[string]any{"companion": c, "today": today})
 }
 
 // Create handles POST /api/companion.
@@ -27,13 +35,13 @@ func (h *Handlers) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	u := auth.UserFrom(r.Context())
 	c, err := h.Store.Create(r.Context(), u.ID, u.AgeVerified, in)
-	respond(w, r, http.StatusCreated, c, err)
+	h.respond(w, r, http.StatusCreated, c, err)
 }
 
 // Get handles GET /api/companion.
 func (h *Handlers) Get(w http.ResponseWriter, r *http.Request) {
 	c, err := h.Store.Get(r.Context(), auth.UserFrom(r.Context()).ID)
-	respond(w, r, http.StatusOK, c, err)
+	h.respond(w, r, http.StatusOK, c, err)
 }
 
 // UpdateIdentity handles PATCH /api/companion.
@@ -44,7 +52,7 @@ func (h *Handlers) UpdateIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.Store.UpdateIdentity(r.Context(), auth.UserFrom(r.Context()).ID, in)
-	respond(w, r, http.StatusOK, c, err)
+	h.respond(w, r, http.StatusOK, c, err)
 }
 
 // UpdateAppearance handles PATCH /api/companion/appearance.
@@ -56,7 +64,7 @@ func (h *Handlers) UpdateAppearance(w http.ResponseWriter, r *http.Request) {
 	}
 	u := auth.UserFrom(r.Context())
 	c, err := h.Store.UpdateAppearance(r.Context(), u.ID, u.AgeVerified, in)
-	respond(w, r, http.StatusOK, c, err)
+	h.respond(w, r, http.StatusOK, c, err)
 }
 
 // UpdatePersonality handles PATCH /api/companion/personality.
@@ -67,7 +75,7 @@ func (h *Handlers) UpdatePersonality(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.Store.UpdatePersonality(r.Context(), auth.UserFrom(r.Context()).ID, in)
-	respond(w, r, http.StatusOK, c, err)
+	h.respond(w, r, http.StatusOK, c, err)
 }
 
 // UpdateRelationship handles PATCH /api/companion/preferences.
@@ -78,5 +86,5 @@ func (h *Handlers) UpdateRelationship(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.Store.UpdateRelationship(r.Context(), auth.UserFrom(r.Context()).ID, in)
-	respond(w, r, http.StatusOK, c, err)
+	h.respond(w, r, http.StatusOK, c, err)
 }

@@ -78,6 +78,7 @@ func New(cfg config.Config, db *pgxpool.Pool, v *vault.Vault, log *slog.Logger, 
 		jobs.KindExtractMemories: extract,
 		jobs.KindSummarize:       summarizer.Run,
 		jobs.KindLateReply:       a.Chat.LateReply,
+		jobs.KindOutfitChange:    a.Chat.OutfitChange,
 	}}
 	a.Scheduler = &scheduler.Proactive{DB: db, Gen: a.Chat, Memories: a.Memories, Log: log, MinInactive: 3 * time.Hour,
 		MinUserMessages: 4, MinGap: 3 * time.Hour}
