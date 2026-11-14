@@ -64,8 +64,9 @@ type Config struct {
 	RunWorkers     bool
 	// TrustProxy makes rate limits use X-Real-IP from a reverse proxy.
 	TrustProxy bool
-	// SignupCode, when set, is the invite code needed to register.
-	SignupCode string
+	// SignupInviteOnly requires an invite code (invite_codes table) to
+	// register. On by default in production.
+	SignupInviteOnly bool
 	// MemoryExtraction saves memories from chats with the utility model.
 	// Turn it off when the utility model can't produce the JSON.
 	MemoryExtraction bool
@@ -116,7 +117,7 @@ func Load() (Config, error) {
 		CookieSecure:       getBool("COOKIE_SECURE", env == "production"),
 		RunWorkers:         getBool("RUN_WORKERS", true),
 		TrustProxy:         getBool("TRUST_PROXY", false),
-		SignupCode:         strings.TrimSpace(os.Getenv("SIGNUP_CODE")),
+		SignupInviteOnly:   getBool("SIGNUP_INVITE_ONLY", env == "production"),
 		MemoryExtraction:   getBool("MEMORY_EXTRACTION", true),
 		DeferFailedReplies: getBool("DEFER_FAILED_REPLIES", true),
 		PromptStyle:        get("AI_PROMPT_STYLE", "rich"),

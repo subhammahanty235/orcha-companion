@@ -9,7 +9,7 @@
 #   cd deploy && docker compose -f compose.prod.yml up -d --build
 #
 # deploy/.env (never committed, chmod 600) holds DOMAIN, POSTGRES_PASSWORD,
-# ENCRYPTION_KEY, SIGNUP_CODE and the AI_* settings; see deploy/README.md.
+# ENCRYPTION_KEY and the AI_* settings; see deploy/README.md.
 
 name: orcha
 

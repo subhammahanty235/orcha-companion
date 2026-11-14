@@ -23,7 +23,6 @@ iptables (`/etc/iptables/rules.v4`). fail2ban guards SSH.
    DOMAIN=example.com
    POSTGRES_PASSWORD=<openssl rand -hex 24>
    ENCRYPTION_KEY=<openssl rand -base64 32>
-   SIGNUP_CODE=<the invite code you hand out>
    AI_PROVIDER=openai
    AI_BASE_URL=http://127.0.0.1:8080
    AI_MODEL=orcha
@@ -38,6 +37,26 @@ iptables (`/etc/iptables/rules.v4`). fail2ban guards SSH.
    **Back up `ENCRYPTION_KEY` off the VM.** Without it every stored message
    and memory is unreadable.
 4. `docker compose -f compose.prod.yml up -d --build`
+
+## Invite codes
+
+Sign-up needs an invite code in production (`SIGNUP_INVITE_ONLY`, on by
+default). Codes live in the `invite_codes` table; manage them with the server
+binary inside the backend container:
+
+```
+cd ~/orcha/deploy
+B="sudo docker compose -f compose.prod.yml exec backend /server invites"
+$B add -note "rahul"                       # random, single use
+$B add -code diwali-2026 -uses 50 -days 7  # custom code for an occasion
+$B add -verifies-age -note "rahul, 18+"    # also marks them a verified adult
+$B list
+$B revoke diwali-2026
+```
+
+`-verifies-age` means you vouch that this person is an adult (it unlocks the
+adult appearance options). Those codes are always random and single-use, so
+they can't be guessed or passed around. Give them only to people you know.
 
 ## Update
 

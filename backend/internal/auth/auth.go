@@ -3,7 +3,6 @@ package auth
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
 	"net/http"
 	"net/mail"
@@ -46,8 +45,9 @@ type Service struct {
 	AppBaseURL   string
 	CookieSecure bool
 	SessionTTL   time.Duration
-	// SignupCode, when set, is the invite code needed to register.
-	SignupCode string
+	// InviteOnly requires a valid code from invite_codes to register.
+	// A code given when sign-ups are open is still checked and applied.
+	InviteOnly bool
 	Now        func() time.Time
 }
 
@@ -119,7 +119,8 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, userAgent stri
 	if !in.AcceptTerms {
 		v.Add("accept_terms", "Please accept the terms to continue.")
 	}
-	if s.SignupCode != "" && subtle.ConstantTimeCompare([]byte(strings.TrimSpace(in.SignupCode)), []byte(s.SignupCode)) != 1 {
+	code := NormalizeInviteCode(in.SignupCode)
+	if s.InviteOnly && code == "" {
 		v.Add("signup_code", "Enter a valid invite code.")
 	}
 	tz := in.Timezone
@@ -139,11 +140,36 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, userAgent stri
 	var u User
 	var token string
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		verifiesAge := false
+		if code != "" {
+			// Uses the code up in the same transaction as the new user, so
+			// two sign-ups can't both take a code's last use.
+			err := tx.QueryRow(ctx, `UPDATE invite_codes SET uses = uses + 1
+				WHERE code = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+					AND (max_uses IS NULL OR uses < max_uses)
+				RETURNING verifies_age`, code).Scan(&verifiesAge)
+			if errors.Is(err, pgx.ErrNoRows) {
+				bad := httpx.Validation{}
+				bad.Add("signup_code", "Enter a valid invite code.")
+				return bad.Err()
+			}
+			if err != nil {
+				return err
+			}
+		}
 		err := tx.QueryRow(ctx, `INSERT INTO users (email, password_hash, display_name, date_of_birth, age_confirmed_at)
 			VALUES ($1, $2, $3, $4, now()) RETURNING id, email, display_name, date_of_birth, training_consent, created_at`,
 			email, hash, name, dob).Scan(&u.ID, &u.Email, &u.DisplayName, &u.DateOfBirth, &u.TrainingConsent, &u.CreatedAt)
 		if err != nil {
 			return err
+		}
+		if code != "" {
+			if err := tx.QueryRow(ctx, `UPDATE users SET invite_code = $2,
+					age_verified_at = CASE WHEN $3 THEN now() END
+				WHERE id = $1 RETURNING age_verified_at`, u.ID, code, verifiesAge).Scan(&u.AgeVerifiedAt); err != nil {
+				return err
+			}
+			u.AgeVerified = u.AgeVerifiedAt != nil
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO user_rhythm (user_id, timezone) VALUES ($1, $2)`, u.ID, tz); err != nil {
 			return err

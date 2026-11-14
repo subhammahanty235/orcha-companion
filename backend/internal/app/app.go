@@ -59,7 +59,7 @@ func New(cfg config.Config, db *pgxpool.Pool, v *vault.Vault, log *slog.Logger, 
 		}
 	}
 	a.Auth = &auth.Service{DB: db, Mailer: mailer, AppBaseURL: cfg.AppBaseURL, CookieSecure: cfg.CookieSecure, SessionTTL: cfg.SessionTTL,
-		SignupCode: cfg.SignupCode}
+		InviteOnly: cfg.SignupInviteOnly}
 	a.Companions = &companion.Store{DB: db}
 	a.Memories = &memory.Store{DB: db, Vault: v, Log: log}
 	if cfg.Embedding.Configured() {

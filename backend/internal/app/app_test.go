@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/subhammahanty235/orcha-companion/backend/internal/ai"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/auth"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/config"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/database"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/jobs"
@@ -807,20 +808,95 @@ func TestAdultAppearanceNeedsAgeVerification(t *testing.T) {
 
 func TestSignupCode(t *testing.T) {
 	e := setup(t, true)
-	e.app.Auth.SignupCode = "orchid-42"
+	ctx := context.Background()
+	e.app.Auth.InviteOnly = true
 	body := func(code string) map[string]any {
 		userSeq++
 		return map[string]any{"email": fmt.Sprintf("invite%d-%d@example.com", userSeq, time.Now().UnixNano()),
 			"password": "correct-horse-battery", "date_of_birth": "1995-04-12", "confirm_adult": true, "accept_terms": true,
 			"signup_code": code}
 	}
-	for _, bad := range []string{"", "orchid", "ORCHID-42"} {
-		if code, out := e.client().do("POST", "/api/auth/register", body(bad)); code != http.StatusUnprocessableEntity ||
-			!strings.Contains(fmt.Sprint(out), "invite code") {
-			t.Fatalf("register with code %q: %d %v", bad, code, out)
+	register := func(code string) (int, map[string]any) {
+		return e.client().do("POST", "/api/auth/register", body(code))
+	}
+	mustFail := func(code, why string) {
+		t.Helper()
+		if status, out := register(code); status != http.StatusUnprocessableEntity || !strings.Contains(fmt.Sprint(out), "invite code") {
+			t.Fatalf("%s (code %q): %d %v", why, code, status, out)
 		}
 	}
-	if code, out := e.client().do("POST", "/api/auth/register", body(" orchid-42 ")); code != http.StatusCreated {
-		t.Fatalf("register with the right code: %d %v", code, out)
+	suffix := fmt.Sprint(time.Now().UnixNano() % 1e9)
+	add := func(in auth.NewInvite) string {
+		t.Helper()
+		c, err := auth.CreateInvite(ctx, e.app.DB, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	party := add(auth.NewInvite{Code: "Party-" + suffix, MaxUses: 2, Note: "test"})
+	mustFail("", "no code")
+	mustFail("orchid", "unknown code")
+	for i := 0; i < 2; i++ {
+		if status, out := register("  PARTY-" + suffix + " "); status != http.StatusCreated {
+			t.Fatalf("use %d of a 2-use code: %d %v", i+1, status, out)
+		}
+	}
+	mustFail(party, "used-up code")
+
+	revoked := add(auth.NewInvite{Code: "gone-" + suffix})
+	if err := auth.RevokeInvite(ctx, e.app.DB, revoked); err != nil {
+		t.Fatal(err)
+	}
+	mustFail(revoked, "revoked code")
+	old := add(auth.NewInvite{Code: "old-" + suffix})
+	if _, err := e.app.DB.Exec(ctx, `UPDATE invite_codes SET expires_at = now() - interval '1 minute' WHERE code = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	mustFail(old, "expired code")
+
+	// A normal code leaves age unverified; an age code verifies, once.
+	plain := add(auth.NewInvite{})
+	if status, out := register(plain); status != http.StatusCreated || out["user"].(map[string]any)["age_verified"] != false {
+		t.Fatalf("plain code: %d %v", status, out)
+	}
+	ageCode := add(auth.NewInvite{MaxUses: 1, VerifiesAge: true})
+	b := body(ageCode)
+	c := e.client()
+	if status, out := c.do("POST", "/api/auth/register", b); status != http.StatusCreated || out["user"].(map[string]any)["age_verified"] != true {
+		t.Fatalf("age code: %d %v", status, out)
+	}
+	if _, me := c.do("GET", "/api/auth/me", nil); fmt.Sprint(me["user"].(map[string]any)["age_verified"]) != "true" {
+		t.Fatalf("age code, /me: %v", me)
+	}
+	var used string
+	if err := e.app.DB.QueryRow(ctx, `SELECT invite_code FROM users WHERE email = $1`, b["email"]).Scan(&used); err != nil || used != ageCode {
+		t.Fatalf("invite_code on user: %q %v", used, err)
+	}
+	mustFail(ageCode, "age code reused")
+
+	// Age codes can't be custom or multi-use.
+	for _, bad := range []auth.NewInvite{{Code: "adults-" + suffix, MaxUses: 1, VerifiesAge: true}, {MaxUses: 5, VerifiesAge: true}, {VerifiesAge: true}} {
+		if _, err := auth.CreateInvite(ctx, e.app.DB, bad); err == nil {
+			t.Fatalf("age code %+v was created", bad)
+		}
+	}
+}
+
+// With open sign-ups no code is needed, but a wrong one still fails.
+func TestSignupOpen(t *testing.T) {
+	e := setup(t, true)
+	body := func(code string) map[string]any {
+		userSeq++
+		return map[string]any{"email": fmt.Sprintf("open%d-%d@example.com", userSeq, time.Now().UnixNano()),
+			"password": "correct-horse-battery", "date_of_birth": "1995-04-12", "confirm_adult": true, "accept_terms": true,
+			"signup_code": code}
+	}
+	if status, out := e.client().do("POST", "/api/auth/register", body("")); status != http.StatusCreated {
+		t.Fatalf("open sign-up: %d %v", status, out)
+	}
+	if status, out := e.client().do("POST", "/api/auth/register", body("nope-x1")); status != http.StatusUnprocessableEntity {
+		t.Fatalf("wrong code with open sign-ups: %d %v", status, out)
 	}
 }
