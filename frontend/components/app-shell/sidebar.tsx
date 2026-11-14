@@ -17,7 +17,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, signOut } = useSession();
-  const { companion, availability, availabilityLabel } = useCompanion();
+  const { companion, availability, availabilityLabel, asleep } = useCompanion();
 
   return (
     <div className="flex h-full flex-col gap-6 p-4">
@@ -29,7 +29,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       >
         {companion ? (
           <>
-            <AvatarBadge appearance={todaysAppearance(companion)} name={companion.name} size={40} status={availability} />
+            <AvatarBadge appearance={todaysAppearance(companion, asleep)} name={companion.name} size={40} status={availability} />
             <div className="min-w-0">
               <p className="truncate font-medium">{companion.name}</p>
               <p className="truncate text-xs text-muted-foreground">{availabilityLabel}</p>

@@ -21,7 +21,7 @@ function greeting() {
 }
 
 export default function HomePage() {
-  const { companion, offline } = useCompanion();
+  const { companion, offline, asleep } = useCompanion();
   const { user } = useSession();
   const [last, setLast] = useState<Message | null | undefined>(undefined);
   const [count, setCount] = useState<number | null>(null);
@@ -62,7 +62,7 @@ export default function HomePage() {
           </span>
         </Link>
         <div className="surface relative h-72 overflow-hidden md:h-auto xl:hidden">
-          {companion ? <CompanionAvatar appearance={todaysAppearance(companion)} framing="portrait" live /> : <Skeleton className="h-full w-full" />}
+          {companion ? <CompanionAvatar appearance={todaysAppearance(companion, asleep)} framing="portrait" live /> : <Skeleton className="h-full w-full" />}
         </div>
         <div className="surface hidden flex-col justify-between p-6 xl:flex">
           <Sparkles className="size-5 text-primary" />

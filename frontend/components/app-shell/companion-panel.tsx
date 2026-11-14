@@ -14,7 +14,7 @@ import { todaysAppearance } from "@/lib/look";
 
 /** The right-hand companion panel: avatar, status and shortcuts. */
 export function CompanionPanel({ className }: { className?: string }) {
-  const { companion } = useCompanion();
+  const { companion, asleep } = useCompanion();
   if (!companion) {
     return (
       <div className={cn("flex flex-col gap-4 p-5", className)}>
@@ -29,7 +29,7 @@ export function CompanionPanel({ className }: { className?: string }) {
   return (
     <div className={cn("flex flex-col gap-5 p-5", className)}>
       <div className="surface relative h-[min(52vh,460px)] min-h-[320px] overflow-hidden">
-        <CompanionAvatar appearance={todaysAppearance(companion)} framing="bust" interactive reactive greet live />
+        <CompanionAvatar appearance={todaysAppearance(companion, asleep)} framing="bust" interactive reactive greet live />
       </div>
       <div>
         <div className="flex items-center justify-between gap-3">

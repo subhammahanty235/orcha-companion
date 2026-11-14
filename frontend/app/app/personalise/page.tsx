@@ -43,6 +43,18 @@ function Editor({ companion }: { companion: Companion }) {
     relationship: JSON.stringify(relationship) !== JSON.stringify(companion.relationship),
   };
 
+  async function resetLook() {
+    setBusy(true);
+    try {
+      setCompanion(await api.companion.resetLook());
+      toast.success("She's back in her usual look.");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save(which: Tab) {
     setBusy(true);
     setErrors({});
@@ -75,7 +87,15 @@ function Editor({ companion }: { companion: Companion }) {
           <div className="surface relative h-[460px] overflow-hidden lg:sticky lg:top-6 lg:h-[600px]">
             <CompanionAvatar appearance={appearance} framing="bust" interactive />
           </div>
-          <AppearanceEditor value={appearance} onChange={setAppearance} />
+          <div className="grid content-start gap-6">
+            {companion.today?.source === "asked" && (
+              <div className="flex items-center justify-between gap-3 rounded-sm border border-border p-4">
+                <p className="text-xs text-muted-foreground">Today she&apos;s wearing what you asked for in chat.</p>
+                <Button size="sm" variant="outline" onClick={() => void resetLook()} disabled={busy}>Back to her usual look</Button>
+              </div>
+            )}
+            <AppearanceEditor value={appearance} onChange={setAppearance} />
+          </div>
         </div>
         <SaveBar dirty={dirty.appearance} busy={busy} onSave={() => void save("appearance")} onReset={() => setAppearance(companion.appearance)} />
       </TabsContent>

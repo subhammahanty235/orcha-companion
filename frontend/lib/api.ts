@@ -166,6 +166,8 @@ export const api = {
     create: (input: CreateCompanionInput) => request<CompanionResponse>("POST", "/companion", input).then(withToday),
     updateIdentity: (input: Identity) => request<CompanionResponse>("PATCH", "/companion", input).then(withToday),
     updateAppearance: (a: Appearance) => request<CompanionResponse>("PATCH", "/companion/appearance", a).then(withToday),
+    /** Drops the outfit asked for in chat: she is back in her usual look right away. */
+    resetLook: () => request<CompanionResponse>("DELETE", "/companion/look").then(withToday),
     updatePersonality: (p: Personality) => request<CompanionResponse>("PATCH", "/companion/personality", p).then(withToday),
     updateRelationship: (r: Relationship) => request<CompanionResponse>("PATCH", "/companion/preferences", r).then(withToday),
   },

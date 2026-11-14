@@ -193,7 +193,7 @@ export function AppearanceEditor({ value, onChange, section }: { value: Appearan
         {!unlocked && (
           <p className="flex items-start gap-2 text-xs text-muted-foreground">
             <Lock className="mt-0.5 size-3.5 shrink-0" />
-            Body shape, night dress, bikini and the full-body view unlock after 18+ age verification.
+            Body shape, lingerie, surprise looks and the full-body view unlock after 18+ age verification.
           </p>
         )}
         <Group title="Bust">
@@ -215,6 +215,17 @@ export function AppearanceEditor({ value, onChange, section }: { value: Appearan
             {!unlocked && <Lock className="size-3" aria-label="Locked" />} Full-body view
           </Label>
           <Switch id="full-body" disabled={!unlocked} checked={!!value.full_body} onCheckedChange={(v) => set("full_body", v)} />
+        </div>
+        <div className="grid gap-1">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="surprise-looks" className="flex items-center gap-1.5 text-[13px] text-foreground/90">
+              {!unlocked && <Lock className="size-3" aria-label="Locked" />} Surprise looks
+            </Label>
+            <Switch id="surprise-looks" disabled={!unlocked} checked={!!value.surprise_looks} onCheckedChange={(v) => set("surprise_looks", v)} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            She picks lingerie on some days, is sometimes still in a towel just after her morning shower, and sleeps wrapped in a bedsheet.
+          </p>
         </div>
       </div>
     </>

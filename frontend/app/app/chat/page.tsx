@@ -31,7 +31,7 @@ function dayLabel(iso: string) {
 const STARTERS = ["Hey! How's your day going?", "Tell me something about you I don't know yet.", "I had the weirdest day…"];
 
 export default function ChatPage() {
-  const { companion, ai, availability, setReplying, presence, refreshPresence } = useCompanion();
+  const { companion, ai, availability, setReplying, presence, refreshPresence, asleep } = useCompanion();
   const { user, refresh } = useSession();
   const onUnprompted = useCallback(
     (msgs: Message[]) => {
@@ -102,7 +102,7 @@ export default function ChatPage() {
       <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-4 md:px-6">
         <div className="flex min-w-0 items-center gap-3">
           {companion ? (
-            <AvatarBadge appearance={todaysAppearance(companion)} name={name} size={36} status={availability} />
+            <AvatarBadge appearance={todaysAppearance(companion, asleep)} name={name} size={36} status={availability} />
           ) : (
             <Skeleton className="size-9 rounded-full" />
           )}
@@ -166,7 +166,7 @@ export default function ChatPage() {
             </div>
           ) : chat.messages.length === 0 ? (
             <div className="flex flex-col items-center py-16 text-center">
-              {companion && <AvatarBadge appearance={todaysAppearance(companion)} name={name} size={72} />}
+              {companion && <AvatarBadge appearance={todaysAppearance(companion, asleep)} name={name} size={72} />}
               <h2 className="mt-5 font-display text-3xl">Say hi to {name}</h2>
               <p className="mt-2 max-w-sm text-sm text-muted-foreground">
                 This is the start of one long conversation. It never resets, and she&apos;ll remember what matters.
@@ -202,7 +202,7 @@ export default function ChatPage() {
                   <MessageItem
                     message={m}
                     companionName={name}
-                    appearance={companion ? todaysAppearance(companion) : undefined}
+                    appearance={companion ? todaysAppearance(companion, asleep) : undefined}
                     showAvatar={showAvatar}
                     canRetry={m.id === lastFailedId && !chat.sending}
                     onRetry={(id) => void chat.retry(id)}

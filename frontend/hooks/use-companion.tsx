@@ -24,6 +24,8 @@ type CompanionValue = {
   availabilityLabel: string;
   /** Her simulated state, as decided by the backend (null until loaded). */
   presence: Availability | null;
+  /** She is asleep (her avatar shows it, and with surprise looks she sleeps in a bedsheet). */
+  asleep: boolean;
   setPresence: (a: Availability) => void;
   refreshPresence: () => Promise<void>;
 };
@@ -93,6 +95,17 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     wasChanging.current = changing;
   }, [changing, reload]);
 
+  // Her look can change during the day (her morning shower): fetch it again then.
+  const lookUntil = companion?.today?.until;
+  useEffect(() => {
+    if (!lookUntil) return;
+    // A little after the change, and at most a day away (setTimeout overflows past ~24 days).
+    const ms = Math.min(Date.parse(lookUntil) - Date.now() + 2_000, 86_400_000);
+    if (Number.isNaN(ms)) return;
+    const id = window.setTimeout(() => void reload(), Math.max(ms, 1_000));
+    return () => window.clearTimeout(id);
+  }, [lookUntil, reload]);
+
   const value = useMemo<CompanionValue>(() => {
     const state = presence?.state ?? "available";
     const offline = !!ai?.configured && ai.online === false;
@@ -108,7 +121,7 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     const availabilityLabel = !ai?.configured ? "Not connected" : offline ? "Offline" : replying ? "Typing…" : presenceCopy(presence).label;
     return {
       companion, ai, offline, error, setCompanion, reload, replying, setReplying, availability, availabilityLabel,
-      presence, setPresence, refreshPresence,
+      presence, setPresence, refreshPresence, asleep: state === "sleeping",
     };
   }, [companion, ai, error, reload, replying, presence, refreshPresence]);
 
