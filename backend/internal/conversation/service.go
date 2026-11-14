@@ -130,6 +130,11 @@ func (s *Service) Send(ctx context.Context, user *auth.User, content string, emi
 	if verdict.Category == safety.None {
 		action, wakeAt = s.planNight(ctx, user.ID, conv.ID, content)
 	}
+	// Asked to wear something: her reply follows the plan's note (outfit.go).
+	var outfit *outfitPlan
+	if verdict.Category == safety.None && action == replyNow {
+		outfit = s.planOutfit(ctx, user, content)
+	}
 	// Encrypt before the transaction: creating the user's key on first use
 	// must not be rolled back with it.
 	contentEnc, err := s.Vault.Seal(ctx, user.ID, vault.Message, content)
@@ -197,7 +202,19 @@ func (s *Service) Send(ctx context.Context, user *auth.User, content string, emi
 		return nil
 	}
 	emit("reply_start", map[string]any{"message": reply})
-	s.generate(ctx, user, conv, userMsg, reply, emit)
+	note := ""
+	if outfit != nil {
+		note = outfit.note
+	}
+	s.generate(ctx, user, conv, userMsg, reply, emit, note)
+	// She only goes to change once she has said so.
+	if outfit != nil && outfit.change && reply.Status == "complete" {
+		s.startChange(context.WithoutCancel(ctx), user.ID, outfit)
+	}
+	// They said good night and so did she: she goes to sleep now.
+	if reply.Status == "complete" {
+		s.sleepAfterReply(context.WithoutCancel(ctx), user.ID, content, reply.Content)
+	}
 	return nil
 }
 
@@ -244,7 +261,7 @@ func (s *Service) Retry(ctx context.Context, user *auth.User, messageID int64, e
 		return err
 	}
 	emit("reply_start", map[string]any{"message": reply})
-	s.generate(ctx, user, conv, userMsg, reply, emit)
+	s.generate(ctx, user, conv, userMsg, reply, emit, "")
 	return nil
 }
 
@@ -334,8 +351,9 @@ func (s *Service) buildRequestWith(ctx context.Context, user *auth.User, conv *C
 		Temperature: s.AI.Temperature}, newStart, nil
 }
 
-// generate streams the reply into the placeholder message.
-func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversation, userMsg, reply *Message, emit Emit) {
+// generate streams the reply into the placeholder message. note, when set,
+// replaces her simulated state in the prompt (an outfit request).
+func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversation, userMsg, reply *Message, emit Emit, note string) {
 	fail := func(kind ai.ErrorKind, err error) {
 		s.Log.Warn("reply failed", "kind", kind, "err", err, "provider", s.Provider.Name())
 		if kind == ai.KindUnavailable {
@@ -356,7 +374,7 @@ func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversat
 		emit("reply_error", map[string]any{"message": reply, "error": errorInfo(kind)})
 	}
 
-	req, newStart, err := s.buildRequest(ctx, user, conv, userMsg.Content, userMsg.ID, false)
+	req, newStart, err := s.buildRequestWith(ctx, user, conv, userMsg.Content, userMsg.ID, false, note)
 	if err != nil {
 		fail(ai.KindUnavailable, err)
 		return

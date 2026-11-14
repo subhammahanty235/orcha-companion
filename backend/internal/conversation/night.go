@@ -27,8 +27,10 @@ import (
 //  3. Several messages in a short time wake her after a few minutes.
 //
 // Safety responses are decided before any of this and always go out at
-// once. None of it applies when her adaptive routine is off and no state is
-// set by hand.
+// once. With her adaptive routine off (always available) only the mutual
+// good night applies: she sleeps until her wake-up time, and a message
+// wakes her within a few minutes instead of waiting for the morning.
+// Nothing applies when the user has set a state by hand.
 
 type nightAction int
 
@@ -62,8 +64,10 @@ type nightInput struct {
 	herLastAt    time.Time
 	goodnightMsg bool // her newest message was the routine's goodnight message
 	recentUser   int  // user messages since her newest message, within wakeBurstWindow (not counting this one)
-	now          time.Time
-	nextWake     time.Time
+	// always: her adaptive routine is off, so she only sleeps after a mutual good night and wakes quickly.
+	always   bool
+	now      time.Time
+	nextWake time.Time
 }
 
 // decideNight returns what to do with a user message, and when to reply for
@@ -74,6 +78,9 @@ func decideNight(in nightInput, rnd func() float64) (nightAction, time.Time) {
 	switch {
 	case in.state == rhythm.Sleeping && closer:
 		return noReply, time.Time{}
+	case in.state == rhythm.Sleeping && in.always:
+		// Always available: the message wakes her; she answers in a few minutes, a little sleepy.
+		return replyLater, in.now.Add(time.Duration(1+rnd()*2) * time.Minute)
 	case in.state == rhythm.Sleeping && in.recentUser+1 >= wakeBurst:
 		// They keep writing: it wakes her after a few minutes.
 		return replyLater, in.now.Add(time.Duration(3+rnd()*5) * time.Minute)
@@ -139,24 +146,24 @@ func emojiOnly(s string) bool {
 	return seen
 }
 
-// nightFacts loads the inputs for decideNight. ok is false when her routine
-// is off (always available) and no state is set by hand.
+// nightFacts loads the inputs for decideNight. ok is false when the user
+// has set her state by hand while her routine is off: then she just replies.
 func (s *Service) nightFacts(ctx context.Context, userID, convID, userText string, now time.Time) (nightInput, rhythm.Config, bool, error) {
 	c, err := rhythm.Load(ctx, s.DB, userID)
 	if err != nil {
 		return nightInput{}, c, false, err
 	}
 	overridden := c.OverrideState != "" && c.OverrideUntil != nil && now.Before(*c.OverrideUntil)
-	if !c.Adaptive && !overridden {
+	// Routine off: only the good-night sleep (or none) is in play; a state set by hand is left alone.
+	always := !c.Adaptive && (!overridden || c.OverrideKind == rhythm.KindSleep)
+	if !c.Adaptive && !always {
 		return nightInput{}, c, false, nil
 	}
-	in := nightInput{userText: userText, now: now, nextWake: rhythm.NextWake(c.Settings, now)}
+	in := nightInput{userText: userText, now: now, nextWake: rhythm.NextWake(c.Settings, now), always: always}
 	// Her state before this message: c.LastActive is the user's previous
 	// message, so an ongoing chat keeps her up (resting) as before.
 	in.state = rhythm.Current(c.Settings, userID, now, c.LastActive).State
-	routine := rhythm.Current(c.Settings, userID, now, nil).State
-	h := now.In(c.Location()).Hour()
-	in.night = routine == rhythm.Resting || routine == rhythm.Sleeping || h >= 21 || h < 5
+	in.night = nightTime(c, userID, now)
 
 	var enc []byte
 	var kind, occasion string
@@ -177,6 +184,43 @@ func (s *Service) nightFacts(ctx context.Context, userID, convID, userText strin
 		  AND id > COALESCE((SELECT max(id) FROM messages WHERE conversation_id = $1 AND sender_type = 'companion'), 0)`,
 		convID, now.Add(-wakeBurstWindow)).Scan(&in.recentUser)
 	return in, c, true, err
+}
+
+// nightTime: late evening or night for the user, or her routine says it is.
+func nightTime(c rhythm.Config, userID string, now time.Time) bool {
+	routine := rhythm.Current(c.Settings, userID, now, nil).State
+	h := now.In(c.Location()).Hour()
+	return routine == rhythm.Resting || routine == rhythm.Sleeping || h >= 21 || h < 5
+}
+
+// goodnightExchange: the user closed with a good night (or bye) and her
+// reply says good night too, so the night is over without another round.
+func goodnightExchange(userText, replyText string) bool {
+	return isCloser(userText) && isGoodnight(replyText)
+}
+
+// sleepAfterReply puts her to sleep when the user said good night and her
+// reply said it back (the other order is handled before the reply, in
+// decideNight). Not at daytime, and not over a state the user set by hand.
+func (s *Service) sleepAfterReply(ctx context.Context, userID, userText, replyText string) {
+	if !goodnightExchange(userText, replyText) {
+		return
+	}
+	c, err := rhythm.Load(ctx, s.DB, userID)
+	if err != nil {
+		s.Log.Warn("good night check", "err", err)
+		return
+	}
+	now := time.Now()
+	if c.OverrideState != "" && c.OverrideUntil != nil && now.Before(*c.OverrideUntil) && c.OverrideKind != rhythm.KindSleep {
+		return
+	}
+	if !nightTime(c, userID, now) {
+		return
+	}
+	if err := s.applyNight(ctx, userID, noReply, time.Time{}); err != nil {
+		s.Log.Warn("good night", "err", err)
+	}
 }
 
 // planNight decides how she handles a user message at night. It is called
@@ -207,7 +251,9 @@ func (s *Service) applyNight(ctx context.Context, userID string, action nightAct
 	if action == replyLater && wakeAt.Before(until) {
 		until = wakeAt // woken up early by several messages
 	}
-	if err := rhythm.SetOverride(ctx, s.DB, userID, rhythm.Sleeping, &until); err != nil {
+	// Marked as the night's sleep (not a state the user set), so the app can
+	// say why and an always-available companion still wakes quickly.
+	if err := rhythm.SetAppOverride(ctx, s.DB, userID, rhythm.Sleeping, until, rhythm.KindSleep); err != nil {
 		return err
 	}
 	if action != replyLater {

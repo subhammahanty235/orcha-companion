@@ -101,8 +101,8 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 		return nil
 	}
 	var u auth.User
-	if err := s.DB.QueryRow(ctx, `SELECT id, display_name, age_flagged_at FROM users WHERE id = $1`, p.UserID).
-		Scan(&u.ID, &u.DisplayName, &u.AgeFlaggedAt); errors.Is(err, pgx.ErrNoRows) {
+	if err := s.DB.QueryRow(ctx, `SELECT id, display_name, age_flagged_at, age_verified_at FROM users WHERE id = $1`, p.UserID).
+		Scan(&u.ID, &u.DisplayName, &u.AgeFlaggedAt, &u.AgeVerifiedAt); errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err
@@ -110,6 +110,7 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 	if u.AgeFlaggedAt != nil {
 		return nil
 	}
+	u.AgeVerified = u.AgeVerifiedAt != nil
 	conv, err := Get(ctx, s.DB, u.ID)
 	if err != nil {
 		return err
@@ -132,6 +133,11 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 	pres := ""
 	if p.Woke {
 		pres = wakeNote
+	}
+	// An outfit request answered late still gets its change (outfit.go).
+	outfit := s.planOutfit(ctx, &u, content)
+	if outfit != nil {
+		pres = outfit.note
 	}
 	req, _, err := s.buildRequestWith(ctx, &u, conv, content, lastID, false, pres)
 	if err != nil {
@@ -178,6 +184,10 @@ func (s *Service) LateReply(ctx context.Context, payload json.RawMessage) error 
 	if tag.RowsAffected() == 1 {
 		s.Log.Info("late reply sent", "user", u.ID, "woke", p.Woke)
 		s.queueExtraction(ctx, u.ID)
+		if outfit != nil && outfit.change {
+			s.startChange(ctx, u.ID, outfit)
+		}
+		s.sleepAfterReply(ctx, u.ID, content, text)
 	}
 	return nil
 }

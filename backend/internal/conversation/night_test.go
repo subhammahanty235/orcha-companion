@@ -41,6 +41,25 @@ func TestIsGoodnight(t *testing.T) {
 	}
 }
 
+func TestGoodnightExchange(t *testing.T) {
+	cases := []struct {
+		user, reply string
+		want        bool
+	}{
+		{"Good night, sleep now", "good night sleepy head, sleep now. i'm awake, i'm awake", true},
+		{"gn baby", "good night jaan, sweet dreams ❤️", true},
+		{"bye, talk tomorrow", "night night! sleep well", true},
+		{"good night", "wait, one more thing - did you eat?", false},
+		{"did you sleep?", "good night", false},
+		{"tell me about your day", "it was good, good night though", false},
+	}
+	for _, c := range cases {
+		if got := goodnightExchange(c.user, c.reply); got != c.want {
+			t.Errorf("goodnightExchange(%q, %q) = %v, want %v", c.user, c.reply, got, c.want)
+		}
+	}
+}
+
 func TestDecideNight(t *testing.T) {
 	now := time.Date(2026, 11, 13, 23, 19, 0, 0, time.UTC)
 	wake := time.Date(2026, 11, 14, 7, 0, 0, 0, time.UTC)
@@ -77,6 +96,15 @@ func TestDecideNight(t *testing.T) {
 		{"asleep: third message in a row wakes her", func(in *nightInput) {
 			in.state, in.userText, in.recentUser = rhythm.Sleeping, "hello??", 2
 		}, replyLater, now.Add(5*time.Minute + 30*time.Second)},
+		{"always available: mutual good night still ends the night", func(in *nightInput) {
+			in.always, in.state, in.herLast, in.userText = true, rhythm.Available, "thank u, so good night babyyy", "Good night baby, have a good sleep"
+		}, noReply, time.Time{}},
+		{"always available: asleep, a message wakes her in minutes", func(in *nightInput) {
+			in.always, in.state, in.userText = true, rhythm.Sleeping, "you slept?"
+		}, replyLater, now.Add(2 * time.Minute)},
+		{"always available: asleep, another good night gets nothing", func(in *nightInput) {
+			in.always, in.state, in.userText = true, rhythm.Sleeping, "gn"
+		}, noReply, time.Time{}},
 		{"awake and chatting: normal reply", func(in *nightInput) {
 			in.state, in.herLast, in.userText = rhythm.Available, "haha yes", "what are u doing"
 		}, replyNow, time.Time{}},
