@@ -69,6 +69,8 @@ export type StreamEvent =
   /** The reply failed for now; she answers later (it arrives by polling). */
   | { event: "reply_deferred"; data: { id: number } }
   | { event: "system_message"; data: { message: Message; paused: boolean } }
+  /** She changed her look after the reply (feeling good: her mood look). */
+  | { event: "look"; data: { today: Look } }
   | { event: "error"; data: { error: { code: string; message: string } } };
 
 /**

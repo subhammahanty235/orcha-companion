@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, ApiError, errorMessage, type StreamEvent } from "@/lib/api";
-import type { Message } from "@/types";
+import type { Look, Message } from "@/types";
 
 export type ChatMessage = Message & {
   /** Client-only: the optimistic user message before the server confirms it. */
@@ -32,8 +32,11 @@ export function useChat({
   onReplyingChange,
   onPaused,
   onUnprompted,
+  onLook,
 }: {
   onReplyingChange?: (v: boolean) => void;
+  /** Called when she changes her look after a reply. */
+  onLook?: (today: Look) => void;
   onPaused?: () => void;
   /** Called with messages she sent on her own (proactive or activity) that arrived by polling. */
   onUnprompted?: (messages: Message[]) => void;
@@ -149,12 +152,15 @@ export function useChat({
           setMessages((cur) => merge(cur, [e.data.message]));
           if (e.data.paused) onPaused?.();
           break;
+        case "look":
+          onLook?.(e.data.today);
+          break;
         case "error":
           toast.error(e.data.error.message);
           break;
       }
     },
-    [onPaused],
+    [onPaused, onLook],
   );
 
   /** Sends a message. Returns false if it was not accepted (so the composer keeps the text). */

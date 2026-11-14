@@ -940,6 +940,14 @@ function band(p: Profile, from: number, to: number, offset: number): Profile {
   return [start, ...mid, [radiusAt(p, to) + offset, to]];
 }
 
+/**
+ * A bikini in her own skin tone (her mood look) is drawn as bare skin: no
+ * cloth pieces, so no outlines or seams across the body.
+ */
+function isBare(a: Appearance) {
+  return a.outfit === "bikini" && a.outfit_color.toLowerCase() === a.skin_tone.toLowerCase();
+}
+
 /** Lingerie sets: a bra-like top over a push-up bust, with the briefs. */
 const LINGERIE: Outfit[] = ["bikini", "bralette", "babydoll", "bodysuit"];
 /** How much each set lifts the bust (bustHeight); 0 for everything else. */
@@ -1360,6 +1368,186 @@ function Cleavage({ torso, r, push, skin, ramp }: { torso: Profile; r: number; p
   return <mesh geometry={geo} material={mat} />;
 }
 
+
+function PubicShade({
+  torso,
+  skin,
+}: {
+  torso: Profile;
+  skin: string;
+}) {
+  const geometry = useMemo(() => {
+    const shape = new THREE.Shape();
+
+    shape.moveTo(-0.045, 0.025);
+    shape.quadraticCurveTo(-0.02, 0.035, 0, 0.025);
+    shape.quadraticCurveTo(0.02, 0.035, 0.045, 0.025);
+    shape.quadraticCurveTo(0.035, -0.005, 0.015, -0.03);
+    shape.quadraticCurveTo(0, -0.04, -0.015, -0.03);
+    shape.quadraticCurveTo(-0.035, -0.005, -0.045, 0.025);
+
+    const g = new THREE.ShapeGeometry(shape, 24);
+    const p = g.attributes.position;
+
+    const uv = g.attributes.uv;
+
+for (let i = 0; i < p.count; i++) {
+  const x = p.getX(i);
+  const y = p.getY(i);
+
+  uv.setXY(
+    i,
+    (x + 0.05) / 0.1,
+    (y + 0.05) / 0.1
+  );
+}
+
+uv.needsUpdate = true;
+
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const y = p.getY(i);
+
+      const pos = onTorso(
+        torso,
+        x,
+        0.455 + y,
+        0.002,
+        1,
+        0,
+        0
+      );
+
+      p.setXYZ(i, ...pos);
+    }
+
+    g.computeVertexNormals();
+    return g;
+  }, [torso]);
+
+  const texture = useMemo(() => {
+    return canvasTexture(128, 128, (ctx) => {
+      const gradient = ctx.createRadialGradient(
+        64, 62, 5,
+        64, 62, 60
+      );
+
+    gradient.addColorStop(0, "rgba(75, 43, 37, 0.75)");
+gradient.addColorStop(0.55, "rgba(85, 51, 43, 0.42)");
+gradient.addColorStop(1, "rgba(85, 51, 43, 0)");
+
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 128, 128);
+
+      // Very subtle texture strokes
+      ctx.strokeStyle = "rgba(65, 40, 34, 0.22)";
+      ctx.lineWidth = 1;
+
+      for (let i = 0; i < 32; i++) {
+        const x = 40 + Math.random() * 48;
+        const y = 38 + Math.random() * 48;
+
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (Math.random() - 0.5) * 3, y + 3);
+        ctx.stroke();
+      }
+    });
+  }, []);
+
+  // const material = useMemo(
+  //   () =>
+  //     new THREE.MeshBasicMaterial({
+  //       map: texture,
+  //       transparent: true,
+  //       depthWrite: false,
+  //       side: THREE.DoubleSide,
+  //       polygonOffset: true,
+  //       polygonOffsetFactor: -3,
+  //     }),
+  //   [texture]
+  // );
+
+const material = useMemo(
+  () =>
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+    }),
+  [texture]
+);
+  return <mesh geometry={geometry} material={material} renderOrder={3} />;
+}
+
+
+function SkinDetails({
+  torso,
+  r,
+  skin,
+}: {
+  torso: Profile;
+  r: number;
+  skin: string;
+}) {
+  const [cx, cy] = bustCentre(r, 1);
+
+  const detailMat = useMemo(
+    () =>
+      new THREE.MeshToonMaterial({
+        color: shade(skin, -0.12),
+        transparent: true,
+        opacity: 0.55,
+      }),
+    [skin],
+  );
+
+  const centerMat = useMemo(
+    () =>
+      new THREE.MeshToonMaterial({
+        color: shade(skin, -0.22),
+        transparent: true,
+        opacity: 0.65,
+      }),
+    [skin],
+  );
+
+  return (
+    <>
+      {([-1, 1] as const).map((side) => {
+        const [x, y, z] = bustSurface(
+          torso,
+          r,
+          side * cx,
+          cy,
+          0.0018,
+          1,
+        );
+
+        return (
+          <group key={side} position={[x, y, z]}>
+            {/* Soft, skin-toned contour */}
+            <mesh scale={[r * 0.13, r * 0.10, 0.001]}>
+              <sphereGeometry args={[1, 24, 16]} />
+              <primitive object={detailMat} attach="material" />
+            </mesh>
+
+            {/* Small central contour */}
+            <mesh position={[0, 0, 0.001]} scale={[r * 0.035, r * 0.035, 0.001]}>
+              <sphereGeometry args={[1, 20, 16]} />
+              <primitive object={centerMat} attach="material" />
+            </mesh>
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 /** Plunge bra cups, laid on the bust surface so they cannot gap or clip. */
 function Cups({ torso, r, push, material, line }: { torso: Profile; r: number; push: number; material: THREE.Material; line: string }) {
   const geo = useMemo(() => ({ [-1]: cupGeometry(torso, r, -1, push), [1]: cupGeometry(torso, r, 1, push) }), [torso, r, push]);
@@ -1696,11 +1884,13 @@ function footGeometry(s: 1 | -1, inflate = 0) {
   return g;
 }
 
-function Legs({ figure, torso, outfit, outfitColor, skin, skinLine, ramp }: {
+function Legs({ figure, torso, outfit, outfitColor, bare, skin, skinLine, ramp }: {
   figure: Figure;
   torso: Profile;
   outfit: Outfit;
   outfitColor: string;
+  /** No briefs drawn (a skin-tone bikini, see isBare). */
+  bare?: boolean;
   skin: THREE.Material;
   skinLine: string;
   ramp: THREE.Texture;
@@ -1709,7 +1899,7 @@ function Legs({ figure, torso, outfit, outfitColor, skin, skinLine, ramp }: {
   // Each side is its own geometry: inner and outer contours are mirrored.
   const legR = useLathe(legP, { sx: 1, sz: 1, warp: LEG_WARP[1], body: true });
   const legL = useLathe(legP, { sx: 1, sz: 1, warp: LEG_WARP[-1], body: true });
-  const bottom = bottomFor(outfit, outfitColor);
+  const bottom = bare ? null : bottomFor(outfit, outfitColor);
   const legTo = bottom?.kind === "shorts" ? 0.2 : bottom?.kind === "brief" || !bottom ? 1 : -0.6;
   const pantP = useMemo(() => legP.filter(([r, y]) => y >= legTo && r > 0).map(([r, y]) => [r + 0.007, y] as [number, number]), [legP, legTo]);
   const pantR = useLathe(pantP, { sx: 1, sz: 1, warp: LEG_WARP[1], body: true });
@@ -2429,6 +2619,7 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
   const clothLine = shade(appearance.outfit_color, -0.42);
   const brow = mix(shade(appearance.hair_color, 0.1), "#3b2620", 0.35);
   const outfit = appearance.outfit;
+  const bare = isBare(appearance);
 
   const play = (g: Gesture) => {
     if (g !== "none") active.current = { g, until: now.current + GESTURE_TIME[g] };
@@ -2559,8 +2750,21 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
         </mesh>
         <Navel torso={torsoP} skin={appearance.skin_tone} ramp={skinRamp} />
         {appearance.outfit === "bikini" && bustR > 0 && <Cleavage torso={torsoP} r={bustR} push={1} skin={appearance.skin_tone} ramp={skinRamp} />}
-        <OutfitMesh appearance={appearance} torso={torsoP} bustR={bustR} cloth={clothMat} ramp={ramp} />
-        {full && <Legs figure={figure} torso={torsoP} outfit={outfit} outfitColor={appearance.outfit_color} skin={skinMat} skinLine={skinLine} ramp={ramp} />}
+        {appearance.outfit === "bikini" && bare && bustR > 0 && (
+          <SkinDetails
+            torso={torsoP}
+            r={bustR}
+            skin={appearance.skin_tone}
+          />
+        )}
+        {appearance.outfit === "bikini" && (
+  <PubicShade
+    torso={torsoP}
+    skin={appearance.skin_tone}
+  />
+)}
+        {!bare && <OutfitMesh appearance={appearance} torso={torsoP} bustR={bustR} cloth={clothMat} ramp={ramp} />}
+        {full && <Legs figure={figure} torso={torsoP} outfit={outfit} outfitColor={appearance.outfit_color} bare={bare} skin={skinMat} skinLine={skinLine} ramp={ramp} />}
         {([-1, 1] as const).map((s) => (
           <Arm
             key={s}
@@ -2598,3 +2802,6 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
     </group>
   );
 }
+
+
+// /Users/subhammahanty/crazy-material-dont-touch/orcha-companion/frontend/components/avatar/avatar-model.tsx

@@ -1,5 +1,6 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useCompanionMaybe } from "@/hooks/use-companion";
@@ -16,6 +17,9 @@ const AvatarScene = dynamic(() => import("./avatar-scene"), {
   ssr: false,
   loading: () => <AvatarLoading />,
 });
+
+/** How long she stays hidden while changing outfit: as long as the fade-out, so the swap is never seen. */
+const SWAP_MS = 1000;
 
 function AvatarLoading() {
   return (
@@ -52,9 +56,21 @@ export function CompanionAvatar({
   /** Her live avatar: fades out while she is getting changed into an outfit the user asked for. */
   live?: boolean;
 }) {
+  // Her live avatar changes outfit with a short effect: she fades out in the
+  // old outfit, the outfit is swapped while she is hidden, and she fades back in.
+  const [worn, setWorn] = useState({ outfit: appearance.outfit, color: appearance.outfit_color });
+  const swapping =
+    !!live && (worn.outfit !== appearance.outfit || worn.color.toLowerCase() !== appearance.outfit_color.toLowerCase());
+  useEffect(() => {
+    if (!swapping) return;
+    const next = { outfit: appearance.outfit, color: appearance.outfit_color };
+    const t = window.setTimeout(() => setWorn(next), SWAP_MS);
+    return () => window.clearTimeout(t);
+  }, [swapping, appearance.outfit, appearance.outfit_color]);
+  const shown = swapping ? { ...appearance, outfit: worn.outfit, outfit_color: worn.color } : appearance;
   // Adult options only render for age-verified users (e.g. after a later age flag).
   const verified = !!useSession().user?.age_verified;
-  const look = verified ? appearance : withoutAdultOptions(appearance);
+  const look = verified ? shown : withoutAdultOptions(shown);
   const ctx = useCompanionMaybe();
   const replying = reactive ? !!ctx?.replying : false;
   const changing = !!live && ctx?.presence?.kind === "changing";
@@ -83,10 +99,19 @@ export function CompanionAvatar({
           <p className="text-sm text-muted-foreground">Getting changed… back in a few minutes</p>
         </div>
       )}
+      {swapping && !changing && (
+        <div className="absolute inset-0 z-10 grid place-items-center animate-in fade-in-0 duration-500">
+          <span className="flex items-center gap-1.5 rounded-full bg-background/70 px-3 py-1 text-sm text-muted-foreground backdrop-blur">
+            <Sparkles className="size-4 animate-pulse text-primary" />
+            Changing…
+          </span>
+        </div>
+      )}
       <div
         className={cn(
           "absolute inset-0 transition-[filter,opacity] duration-1000",
           changing && "pointer-events-none opacity-0 blur-sm",
+          swapping && "pointer-events-none opacity-0 blur-md brightness-150",
           mood === "sleeping" && "opacity-90 brightness-[0.82] saturate-[0.8]",
           mood === "resting" && "brightness-[0.92] saturate-[0.9]",
           mood === "away" && "opacity-[0.92]",

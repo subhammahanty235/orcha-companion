@@ -15,7 +15,7 @@ import { useChat, type ChatMessage } from "@/hooks/use-chat";
 import { useCompanion } from "@/hooks/use-companion";
 import { useSession } from "@/hooks/use-session";
 import { notify } from "@/lib/notify";
-import type { Message } from "@/types";
+import type { Look, Message } from "@/types";
 import { todaysAppearance } from "@/lib/look";
 
 function dayLabel(iso: string) {
@@ -31,7 +31,7 @@ function dayLabel(iso: string) {
 const STARTERS = ["Hey! How's your day going?", "Tell me something about you I don't know yet.", "I had the weirdest day…"];
 
 export default function ChatPage() {
-  const { companion, ai, availability, setReplying, presence, refreshPresence, asleep } = useCompanion();
+  const { companion, setCompanion, ai, availability, setReplying, presence, refreshPresence, asleep } = useCompanion();
   const { user, refresh } = useSession();
   const onUnprompted = useCallback(
     (msgs: Message[]) => {
@@ -43,7 +43,8 @@ export default function ChatPage() {
     },
     [companion?.name, presence, refreshPresence],
   );
-  const chat = useChat({ onReplyingChange: setReplying, onPaused: refresh, onUnprompted });
+  const onLook = useCallback((today: Look) => companion && setCompanion({ ...companion, today }), [companion, setCompanion]);
+  const chat = useChat({ onReplyingChange: setReplying, onPaused: refresh, onUnprompted, onLook });
   const scroller = useRef<HTMLDivElement>(null);
   const topSentinel = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);

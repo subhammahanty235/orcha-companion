@@ -40,6 +40,7 @@ const MaxMessageChars = 4000
 //	reply_deferred {id}                  the reply failed for now; the placeholder is
 //	                                     deleted and she replies later (late.go)
 //	system_message {message, paused}     a code-layer safety response
+//	look           {today}               she changed her look after the reply (mood.go)
 type Emit func(event string, data any)
 
 // Service runs the conversation.
@@ -210,6 +211,12 @@ func (s *Service) Send(ctx context.Context, user *auth.User, content string, emi
 	// She only goes to change once she has said so.
 	if outfit != nil && outfit.change && reply.Status == "complete" {
 		s.startChange(context.WithoutCancel(ctx), user.ID, outfit)
+	}
+	// She says she is happy, or they want to see her happy: she switches into her mood look (mood.go).
+	if outfit == nil && reply.Status == "complete" {
+		if l := s.moodLook(context.WithoutCancel(ctx), user, content, reply.Content); l != nil {
+			emit("look", map[string]any{"today": l})
+		}
 	}
 	// They said good night and so did she: she goes to sleep now.
 	if reply.Status == "complete" {
