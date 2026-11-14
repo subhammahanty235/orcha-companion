@@ -804,3 +804,23 @@ func TestAdultAppearanceNeedsAgeVerification(t *testing.T) {
 		t.Fatalf("flagged update: %d", code)
 	}
 }
+
+func TestSignupCode(t *testing.T) {
+	e := setup(t, true)
+	e.app.Auth.SignupCode = "orchid-42"
+	body := func(code string) map[string]any {
+		userSeq++
+		return map[string]any{"email": fmt.Sprintf("invite%d-%d@example.com", userSeq, time.Now().UnixNano()),
+			"password": "correct-horse-battery", "date_of_birth": "1995-04-12", "confirm_adult": true, "accept_terms": true,
+			"signup_code": code}
+	}
+	for _, bad := range []string{"", "orchid", "ORCHID-42"} {
+		if code, out := e.client().do("POST", "/api/auth/register", body(bad)); code != http.StatusUnprocessableEntity ||
+			!strings.Contains(fmt.Sprint(out), "invite code") {
+			t.Fatalf("register with code %q: %d %v", bad, code, out)
+		}
+	}
+	if code, out := e.client().do("POST", "/api/auth/register", body(" orchid-42 ")); code != http.StatusCreated {
+		t.Fatalf("register with the right code: %d %v", code, out)
+	}
+}

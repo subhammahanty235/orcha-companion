@@ -125,6 +125,7 @@ export type RegisterInput = {
   confirm_adult: boolean;
   accept_terms: boolean;
   timezone: string;
+  signup_code: string;
 };
 
 export type CreateCompanionInput = Identity & {

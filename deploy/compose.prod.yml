@@ -1,0 +1,78 @@
+# Production on the model VM (Oracle, arm64, Ubuntu 24.04).
+#
+# Only Caddy is public (80 for the HTTPS certificate and redirects, 443).
+# The web app, the Go API, PostgreSQL and the model (llama-server, a systemd
+# service outside Docker) all listen on 127.0.0.1 only. The app containers
+# use host networking so they can reach the model on 127.0.0.1:8080 without
+# opening it to a Docker network.
+#
+#   cd deploy && docker compose -f compose.prod.yml up -d --build
+#
+# deploy/.env (never committed, chmod 600) holds DOMAIN, POSTGRES_PASSWORD,
+# ENCRYPTION_KEY, SIGNUP_CODE and the AI_* settings; see deploy/README.md.
+
+name: orcha
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orcha
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: orcha
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orcha -d orcha"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      APP_ENV: production
+      APP_BASE_URL: https://${DOMAIN:?set DOMAIN in deploy/.env}
+      DATABASE_URL: postgres://orcha:${POSTGRES_PASSWORD}@127.0.0.1:5432/orcha?sslmode=disable
+      HTTP_ADDR: 127.0.0.1:8090
+      TRUST_PROXY: "true"
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        BACKEND_URL: http://127.0.0.1:8090
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - backend
+    environment:
+      HOSTNAME: 127.0.0.1
+      PORT: "3000"
+
+  caddy:
+    image: caddy:2.10.0-alpine
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - frontend
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

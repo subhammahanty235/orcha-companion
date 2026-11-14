@@ -25,7 +25,7 @@ const selectClass =
 export default function RegisterPage() {
   const { setSession } = useGuard("guest");
   const router = useRouter();
-  const [form, setForm] = useState({ email: "", password: "", display_name: "", day: "", month: "", year: "" });
+  const [form, setForm] = useState({ email: "", password: "", display_name: "", day: "", month: "", year: "", signup_code: "" });
   const [adult, setAdult] = useState(false);
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -63,6 +63,7 @@ export default function RegisterPage() {
         confirm_adult: adult,
         accept_terms: terms,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        signup_code: form.signup_code.trim(),
       });
       setSession(s.user, s.has_companion);
       router.replace("/onboarding");
@@ -80,6 +81,9 @@ export default function RegisterPage() {
       <h1 className="font-display text-4xl">Create your account</h1>
       <p className="mt-2 text-sm text-muted-foreground">Then you&apos;ll design your companion. Takes about three minutes.</p>
       <form onSubmit={submit} noValidate className="mt-8 grid gap-4">
+        <Field id="signup_code" label="Invite code" hint="Orcha is invite-only for now." error={errors.signup_code}>
+          <Input id="signup_code" autoComplete="off" maxLength={64} value={form.signup_code} onChange={set("signup_code")} aria-invalid={!!errors.signup_code} />
+        </Field>
         <Field id="email" label="Email" error={errors.email}>
           <Input id="email" type="email" autoComplete="email" value={form.email} onChange={set("email")} aria-invalid={!!errors.email} />
         </Field>

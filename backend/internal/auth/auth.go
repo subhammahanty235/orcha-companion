@@ -3,6 +3,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"net/mail"
@@ -45,7 +46,9 @@ type Service struct {
 	AppBaseURL   string
 	CookieSecure bool
 	SessionTTL   time.Duration
-	Now          func() time.Time
+	// SignupCode, when set, is the invite code needed to register.
+	SignupCode string
+	Now        func() time.Time
 }
 
 func (s *Service) now() time.Time {
@@ -64,6 +67,7 @@ type RegisterInput struct {
 	ConfirmAdult bool   `json:"confirm_adult"`
 	AcceptTerms  bool   `json:"accept_terms"`
 	Timezone     string `json:"timezone"`
+	SignupCode   string `json:"signup_code"`
 }
 
 // AgeOn returns the age in whole years on day now.
@@ -114,6 +118,9 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, userAgent stri
 	}
 	if !in.AcceptTerms {
 		v.Add("accept_terms", "Please accept the terms to continue.")
+	}
+	if s.SignupCode != "" && subtle.ConstantTimeCompare([]byte(strings.TrimSpace(in.SignupCode)), []byte(s.SignupCode)) != 1 {
+		v.Add("signup_code", "Enter a valid invite code.")
 	}
 	tz := in.Timezone
 	if tz == "" {
