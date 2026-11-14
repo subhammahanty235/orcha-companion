@@ -948,6 +948,12 @@ function topProfile(outfit: Outfit, p: Profile): Profile | null {
     case "sweater": return garment(p, 0.016, 1.29, 0.066);
     case "hoodie": return garment(p, 0.026, 1.29, 0.08);
     case "blazer": return garment(p, 0.016, 1.28, 0.078);
+    // Suit: the same tailored jacket as the blazer, with matching trousers (Legs).
+    case "suit": return garment(p, 0.016, 1.28, 0.078);
+    // Coat: a fine-knit roll-neck under the open coat (coatProfile).
+    case "coat": return garment(p, 0.012, 1.31, 0.058);
+    // Saree: a fitted, cropped blouse with a scoop neck; the skirt and pallu are separate (Saree).
+    case "saree": return garment(p, 0.008, 1.245, 0.105, SAREE_BLOUSE_BOTTOM);
     case "tank": return garment(p, 0.008, 1.12, 0.175);
     // A-line, to just above the knee.
     case "dress": return smooth([[0, 0.0], [0.31, 0.0], [0.27, 0.3], [0.22, 0.5], [0.19, 0.62], [0.162, 0.74], [0.143, 0.85], [0.162, 0.99], [0.178, 1.06], [0.188, 1.125], [0, 1.125]]);
@@ -958,10 +964,16 @@ function topProfile(outfit: Outfit, p: Profile): Profile | null {
 }
 
 /** Upper-arm sleeve length; long sleeves continue over the forearm. */
-const SLEEVE: Record<Outfit, number> = { open_shirt: 0.3, tee: 0.13, sweater: 0.34, hoodie: 0.34, blazer: 0.34, tank: 0, dress: 0, nightdress: 0, bikini: 0 };
-const LONG_SLEEVE: Outfit[] = ["sweater", "hoodie", "blazer"];
+const SLEEVE: Record<Outfit, number> = {
+  open_shirt: 0.3, tee: 0.13, sweater: 0.34, hoodie: 0.34, blazer: 0.34, suit: 0.34, coat: 0.34, saree: 0.1, tank: 0, dress: 0, nightdress: 0, bikini: 0,
+};
+const LONG_SLEEVE: Outfit[] = ["sweater", "hoodie", "blazer", "suit", "coat"];
 /** How far each top stands off the skin, so the bust is covered by the same garment. */
-const COVER: Record<Outfit, number> = { open_shirt: 0.008, tee: 0.01, sweater: 0.016, hoodie: 0.026, blazer: 0.016, tank: 0.008, dress: 0.01, nightdress: 0.008, bikini: 0 };
+const COVER: Record<Outfit, number> = {
+  open_shirt: 0.008, tee: 0.01, sweater: 0.016, hoodie: 0.026, blazer: 0.016, suit: 0.016, coat: 0.012, saree: 0.008, tank: 0.008, dress: 0.01, nightdress: 0.008, bikini: 0,
+};
+/** Where the saree blouse ends: cropped, so a little midriff shows above the skirt. */
+const SAREE_BLOUSE_BOTTOM = 0.93;
 
 /**
  * Revolves a profile. Without sz it is a torso part: wider than deep, with the
@@ -973,6 +985,8 @@ type LatheOpts = {
   open?: number;
   /** Bust size (BUST radius): adds the bust to a torso layer. */
   bust?: number;
+  /** Push-up bust shape (bra): see bustHeight. */
+  push?: number;
   /** Extra shaping per vertex (legs: knee, calf). */
   warp?: (v: THREE.Vector3) => void;
   /** Body-space geometry: apply the proportions squash. Torso parts (no sz) always are. */
@@ -980,7 +994,7 @@ type LatheOpts = {
 };
 
 function latheGeometry(profile: Profile, opts: LatheOpts = {}) {
-  const { sx = TORSO_SX, sz, open = 0, bust = 0, warp, body = sz === undefined } = opts;
+  const { sx = TORSO_SX, sz, open = 0, bust = 0, push = 0, warp, body = sz === undefined } = opts;
   // LatheGeometry needs the profile bottom-to-top for outward normals.
   const pts = [...profile].sort((a, b) => a[1] - b[1]).map(([r, y]) => new THREE.Vector2(r, y));
   const g = open ? new THREE.LatheGeometry(pts, 64, open, Math.PI * 2 - open * 2) : new THREE.LatheGeometry(pts, 64);
@@ -990,7 +1004,7 @@ function latheGeometry(profile: Profile, opts: LatheOpts = {}) {
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     v.z *= sz ?? depthAt(v.y, v.z >= 0);
-    if (bust && v.z > 0) addBust(v, bust);
+    if (bust && v.z > 0) addBust(v, bust, push);
     warp?.(v);
     p.setXYZ(i, v.x, body ? squashY(v.y) : v.y, v.z);
   }
@@ -998,8 +1012,8 @@ function latheGeometry(profile: Profile, opts: LatheOpts = {}) {
 }
 
 function useLathe(profile: Profile, opts: LatheOpts = {}) {
-  const { sx, sz, open, bust, warp, body } = opts;
-  return useMemo(() => latheGeometry(profile, { sx, sz, open, bust, warp, body }), [profile, sx, sz, open, bust, warp, body]);
+  const { sx, sz, open, bust, push, warp, body } = opts;
+  return useMemo(() => latheGeometry(profile, { sx, sz, open, bust, push, warp, body }), [profile, sx, sz, open, bust, push, warp, body]);
 }
 
 /** A thin strap or string between two points. */
@@ -1022,11 +1036,46 @@ function Segment({ from, to, radius, material }: { from: V3; to: V3; radius: num
 }
 
 /** A point on the front (side 1) or back (side -1) of the torso surface, lifted by off; bust follows the bust. */
-function onTorso(p: Profile, x: number, y: number, off: number, side: 1 | -1 = 1, bust = 0): V3 {
+function onTorso(p: Profile, x: number, y: number, off: number, side: 1 | -1 = 1, bust = 0, push = 0): V3 {
   const R = radiusAt(p, y);
   const k = Math.min(0.98, Math.abs(x) / (TORSO_SX * R));
   const z = depthAt(y, side > 0) * R * Math.sqrt(1 - k * k);
-  return [x, squashY(y), side * (z + off) + (side > 0 ? bustHeight(x, y, bust) : 0)];
+  return [x, squashY(y), side * (z + off) + (side > 0 ? bustHeight(x, y, bust, push) : 0)];
+}
+
+/** Belly button height (design space): just below the narrowest point of the waist. */
+const NAVEL_Y = 0.78;
+
+/**
+ * Anime-style belly button painted on the skin: a soft shaded dimple with a
+ * short vertical slit. (A real dent would be smaller than the torso mesh
+ * spacing.) It lies on the surface, so tops and dresses cover it as usual.
+ */
+function Navel({ torso, skin, ramp }: { torso: Profile; skin: string; ramp: THREE.Texture }) {
+  const { pos, tilt } = useMemo(() => {
+    const above = onTorso(torso, 0, NAVEL_Y + 0.01, 0);
+    const below = onTorso(torso, 0, NAVEL_Y - 0.01, 0);
+    return { pos: onTorso(torso, 0, NAVEL_Y, 0.0006), tilt: Math.atan2(above[2] - below[2], above[1] - below[1]) };
+  }, [torso]);
+  const mats = useMemo(
+    () =>
+      // Mixed toward a muted rose-brown, not just darkened, so the shadow stays skin-coloured (not orange).
+      [0.22, 0.5].map(
+        (d) => new THREE.MeshToonMaterial({ color: mix(skin, "#7a4f4a", d), gradientMap: ramp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      ),
+    [skin, ramp],
+  );
+  return (
+    // Tilted so its up axis follows the belly's surface (front view stays facing out).
+    <group position={pos} rotation={[tilt, 0, 0]}>
+      <mesh scale={[0.0055, 0.0095, 1]} material={mats[0]}>
+        <circleGeometry args={[1, 24]} />
+      </mesh>
+      <mesh position={[0, 0.0012, 0.0002]} scale={[0.0018, 0.0065, 1]} material={mats[1]}>
+        <circleGeometry args={[1, 20]} />
+      </mesh>
+    </group>
+  );
 }
 
 /** Thin straps or strings through a list of points. */
@@ -1078,68 +1127,185 @@ const BUST: Record<Bust, number> = { "": 0, small: 0.046, medium: 0.056, large: 
  * separate shape: a smooth bump on each side, gentle above so it flows out of
  * the chest, fuller below and ending in a soft fold. Sizes are in BUST radius r.
  */
-function bustCentre(r: number): [number, number] {
-  return [0.07 + r * 0.28, 1.104 - r * 0.32];
+function bustCentre(r: number, push = 0): [number, number] {
+  // Push-up: a little closer together and higher.
+  return [0.07 + r * 0.28 - 0.013 * push, 1.104 - r * 0.32 + 0.006 * push];
 }
 
-/** How far the bust stands out from the chest at (x, y). */
-function bustHeight(x: number, y: number, r: number): number {
+/**
+ * How far the bust stands out from the chest at (x, y). push (0..1) is the
+ * push-up shape of a plunge bra: the inner sides grow fuller until the two
+ * sides meet at the midline in a soft V (the cleavage), and the upper slope
+ * is rounder.
+ */
+function bustHeight(x: number, y: number, r: number, push = 0): number {
   if (!r) return 0;
-  const [cx, cy] = bustCentre(r);
-  const dx = (Math.abs(x) - cx) / (r * 1.32);
+  const [cx, cy] = bustCentre(r, push);
+  // Push-up: the two sides meet in a rounded valley (a soft cleavage shadow), not a sharp V.
+  const ax = push ? Math.hypot(x, 0.012 * push) : Math.abs(x);
+  // The fuller inner side (which makes the cleavage) fades out above the bust, so the chest stays smooth.
+  const inner = ax < cx ? 1 + 0.55 * push * (1 - THREE.MathUtils.smoothstep(y, cy + 0.1 * r, cy + 1.1 * r)) : 1;
+  const dx = (ax - cx) / (r * 1.32 * inner);
   const dy = (y - cy) / (y > cy ? r * 2.3 : r * 1.08);
   const d2 = dx * dx + dy * dy;
   if (d2 >= 1) return 0;
   // Above: eases into the chest. Below: rounder, so the lower curve meets the ribs in a fold.
-  return r * 0.74 * Math.pow(1 - d2, y > cy ? 2 : 1.15);
+  return r * 0.74 * (1 + 0.08 * push) * Math.pow(1 - d2, y > cy ? 2 - 0.4 * push : 1.15);
 }
 
-function addBust(v: THREE.Vector3, r: number) {
-  const h = bustHeight(v.x, v.y, r);
+/**
+ * A little fullness to the side: how far a bust point moves outward. With
+ * push-up it fades out at the midline, so the cleavage stays closed and the
+ * cups meet at the centre.
+ */
+function bustSideShift(x: number, h: number, push = 0) {
+  return Math.sign(x) * h * 0.22 * (push ? THREE.MathUtils.smoothstep(Math.abs(x), 0, 0.035) : 1);
+}
+
+function addBust(v: THREE.Vector3, r: number, push = 0) {
+  const h = bustHeight(v.x, v.y, r, push);
   if (!h) return;
   v.z += h;
-  v.x += Math.sign(v.x) * h * 0.22; // a little fullness to the side
+  v.x += bustSideShift(v.x, h, push);
 }
 
-/** Triangle cup: top point where the halter string starts, wide full base under the bust. */
-function cupFrame(r: number) {
-  const [cx, cy] = bustCentre(r);
-  return { cx: cx + r * 0.08, top: cy + r * 2.3 * 0.58, bottom: cy - r * 1.08 * 0.97, half: r * 1.05 };
+/** Where the cups end below: the bust's lower fold, where the band starts. */
+function underBustY(r: number, push = 0) {
+  return bustCentre(r, push)[1] - r * 1.08 * 0.97;
 }
 
 /** A point on the bust surface (skin plus `off`), in body space. */
-function bustSurface(torso: Profile, r: number, x: number, y: number, off: number): V3 {
-  const [px, py, pz] = onTorso(torso, x, y, off, 1, r);
-  const h = bustHeight(x, y, r);
-  return [px + Math.sign(x) * h * 0.22, py, pz];
+function bustSurface(torso: Profile, r: number, x: number, y: number, off: number, push = 0): V3 {
+  const [px, py, pz] = onTorso(torso, x, y, off, 1, r, push);
+  return [px + bustSideShift(x, bustHeight(x, y, r, push), push), py, pz];
 }
 
-function cupGeometry(torso: Profile, r: number, side: 1 | -1) {
-  const { cx, top, bottom, half } = cupFrame(r);
-  const g = new THREE.PlaneGeometry(1, 1, 18, 26);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) * 2; // -1..1 across
-    const v = 0.5 - p.getY(i); // 0 at the top point, 1 at the base
-    const w = half * (0.1 + 0.9 * Math.pow(v, 0.72));
-    const y = top + (bottom - top) * v;
-    // Mirror the centre only, not the direction across, so both cups keep the same winding (outward normals).
-    const c = bustSurface(torso, r, side * cx + u * w, y, 0.0035);
-    p.setXYZ(i, c[0], c[1], c[2]);
+/** Catmull-Rom through a [t, value] table (smooth, no corners at the points). */
+function curveAt(pts: [number, number][], t: number): number {
+  if (t <= pts[0][0]) return pts[0][1];
+  if (t >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+  let i = 1;
+  while (t > pts[i][0]) i++;
+  const d = (k: number) => pts[Math.max(0, Math.min(pts.length - 1, k))][1];
+  const u = (t - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]);
+  const [p0, p1, p2, p3] = [d(i - 2), d(i - 1), d(i), d(i + 1)];
+  return 0.5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u);
+}
+
+/**
+ * Plunge cup top edge, across the cup (0 at the centre gore, 1 at the side),
+ * in bust radii above the bust centre: low and narrow at the centre, rising
+ * to the strap at the outer top, then easing down round the side.
+ */
+const CUP_TOP: [number, number][] = [[0, -0.3], [0.2, 0.12], [0.5, 0.8], [0.75, 1.08], [0.9, 0.95], [1, 0.55]];
+const CUP_STRAP_U = 0.78;
+// The cups meet at the midline (the centre gore).
+const cupX = (r: number, push: number, u: number) => (bustCentre(r, push)[0] + r * 1.22) * u;
+
+/**
+ * A plunge bra cup laid on the (pushed-up) bust: from the band up to the
+ * curved top edge, slightly moulded (fuller in the middle) so it reads as a
+ * padded cup, with its top edge turned back to the skin for a clean thickness.
+ */
+function cupGeometry(torso: Profile, r: number, side: 1 | -1, push: number) {
+  const [, cy] = bustCentre(r, push);
+  const bottom = underBustY(r, push) - 0.002;
+  const n = 30;
+  const m = 22;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= m + 1; j++) {
+    const lip = j === m + 1;
+    const v = Math.min(j, m) / m;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      const top = cy + r * curveAt(CUP_TOP, u);
+      const y = bottom + (top - bottom) * v;
+      // Moulded: fuller over the middle of the cup. A little extra clearance at the centre and the
+      // outer side, where the skin is concave and its flat facets sit outside the true surface.
+      const clear = 0.0022 * (1 - THREE.MathUtils.smoothstep(u, 0, 0.18)) + 0.0018 * THREE.MathUtils.smoothstep(u, 0.8, 1);
+      const off = lip ? 0.0008 : 0.0035 + clear + 0.0025 * Math.sin(Math.PI * v) * Math.sin(Math.PI * Math.min(1, u * 1.1));
+      pos.push(...bustSurface(torso, r, side * cupX(r, push, u), y, off, push));
+    }
   }
-  g.computeVertexNormals();
-  return g;
+  for (let j = 0; j <= m; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      const b = a + 1;
+      const c = a + n + 1;
+      const d = c + 1;
+      // Mirrored cups need the opposite winding to keep their normals outward.
+      if (side > 0) idx.push(a, b, c, b, d, c);
+      else idx.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return smoothNormals(g);
 }
 
-/** The top point of a cup, where the halter string starts. */
-function cupTip(torso: Profile, r: number, side: 1 | -1): V3 {
-  const { cx, top } = cupFrame(r);
-  return bustSurface(torso, r, side * cx, top, 0.005);
+/** Where a bra strap leaves the top of a cup. */
+function cupStrapPoint(torso: Profile, r: number, side: 1 | -1, push: number, off: number): V3 {
+  const [, cy] = bustCentre(r, push);
+  return bustSurface(torso, r, side * cupX(r, push, CUP_STRAP_U), cy + r * curveAt(CUP_TOP, CUP_STRAP_U) - 0.004, off, push);
 }
 
-/** Bikini cups, laid on the bust surface so they cannot gap or clip. */
-function Cups({ torso, r, material, line }: { torso: Profile; r: number; material: THREE.Material; line: string }) {
-  const geo = useMemo(() => ({ [-1]: cupGeometry(torso, r, -1), [1]: cupGeometry(torso, r, 1) }), [torso, r]);
+/**
+ * The cleavage shadow above the centre gore: a short strip on the skin, darkest
+ * at the bottom centre and fading out upwards and to the sides (vertex colours
+ * on the skin's own toon material, so it lights exactly like the skin).
+ */
+function cleavageGeometry(torso: Profile, r: number, push: number) {
+  const [, cy] = bustCentre(r, push);
+  const y0 = cy + r * curveAt(CUP_TOP, 0) - 0.004;
+  const y1 = cy + r * 1.5;
+  const n = 12;
+  const m = 16;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const shadow = new THREE.Color("#b98a7e");
+  const c = new THREE.Color();
+  for (let j = 0; j <= m; j++) {
+    const v = j / m;
+    const y = y0 + (y1 - y0) * v;
+    const half = 0.011 * (1 - 0.7 * v);
+    for (let i = 0; i <= n; i++) {
+      const u = (i / n) * 2 - 1;
+      // Clear of the skin mesh, whose flat facets sit slightly outside the true surface in this concave valley.
+      pos.push(...bustSurface(torso, r, u * half, y, 0.0022, push));
+      // Strongest along the centre line and low down, gone at the edges and the top.
+      const k = (1 - u * u) ** 3 * (1 - THREE.MathUtils.smoothstep(v, 0.25, 1)) * 0.7;
+      c.setRGB(1, 1, 1).lerp(shadow, k);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let j = 0; j < m; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return smoothNormals(g);
+}
+
+function Cleavage({ torso, r, push, skin, ramp }: { torso: Profile; r: number; push: number; skin: string; ramp: THREE.Texture }) {
+  const geo = useMemo(() => cleavageGeometry(torso, r, push), [torso, r, push]);
+  const mat = useMemo(
+    () => new THREE.MeshToonMaterial({ color: skin, gradientMap: ramp, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    [skin, ramp],
+  );
+  return <mesh geometry={geo} material={mat} />;
+}
+
+/** Plunge bra cups, laid on the bust surface so they cannot gap or clip. */
+function Cups({ torso, r, push, material, line }: { torso: Profile; r: number; push: number; material: THREE.Material; line: string }) {
+  const geo = useMemo(() => ({ [-1]: cupGeometry(torso, r, -1, push), [1]: cupGeometry(torso, r, 1, push) }), [torso, r, push]);
   return (
     <>
       {([-1, 1] as const).map((s) => (
@@ -1193,8 +1359,21 @@ function legBulge(y: number, x: number, z: number, s: number) {
     front * (0.007 * bell(y, -0.115, 0.035) + 0.007 * bell(y, 0.16, 0.14) + thighFront(y) - 0.003 * bell(y, -0.42, 0.1)) +
     back * (0.015 * bell(y, -0.29, 0.09) + 0.005 * bell(y, 0.3, 0.1) - 0.004 * bell(y, -0.13, 0.035) - 0.005 * bell(y, -0.58, 0.05)) +
     inner * (0.006 * bell(y, -0.05, 0.05) + 0.005 * bell(y, -0.34, 0.07) - innerThigh(y) + 0.002 * bell(y, -0.618, 0.016)) +
-    outer * (0.005 * bell(y, 0.22, 0.14) + 0.004 * bell(y, -0.25, 0.06) - 0.002 * bell(y, -0.12, 0.04) + 0.002 * bell(y, -0.628, 0.016) + 0.014 * bell(y, 0.45, 0.035))
+    outer * (0.005 * bell(y, 0.22, 0.14) + 0.004 * bell(y, -0.25, 0.06) - 0.002 * bell(y, -0.12, 0.04) + 0.002 * bell(y, -0.628, 0.016)) -
+    front * groinTuck(y, LEG_X - legLean(y) + s * x)
   );
+}
+
+/**
+ * The front of the thigh top tucks under the lower belly along the groin
+ * crease, which runs diagonally from the crotch up towards the hip (X =
+ * distance from the body's midline). Without it each thigh ended in a rounded
+ * rim standing in front of the pelvis: a horizontal line across both thighs
+ * wherever high-cut briefs leave the skin bare.
+ */
+function groinTuck(y: number, X: number) {
+  const crease = 0.392 + 0.4 * Math.abs(X);
+  return 0.028 * THREE.MathUtils.smoothstep(y, crease - 0.012, crease + 0.02);
 }
 
 /** Inward shift of the leg's centre: the thighs angle in from the hips to the knees, the shins come back out a little. */
@@ -1223,12 +1402,30 @@ function legProfile(figure: Figure): Profile {
   return smooth(LEG.map(([r, y]) => [r * (1.04 + 0.05 * THREE.MathUtils.smoothstep(y, -0.2, 0.3)) * (1 + (hip - 1) * THREE.MathUtils.smoothstep(y, -0.2, 0.3)), y]));
 }
 
+/**
+ * Torso warp for the full-body view: the lower torso is a smooth maximum of
+ * the pelvis and the thighs, so the skin flows from hip to thigh with a soft
+ * fillet instead of two meshes meeting in a crease (whose rim showed as a line
+ * wherever the briefs leave the hips bare). Lower down, the torso's closed
+ * bottom sinks just inside the thighs, out of sight.
+ */
+function blendHips(leg: Profile) {
+  return (v: THREE.Vector3) => {
+    if (v.y > 0.52) return;
+    const k = THREE.MathUtils.smoothstep(v.y, 0.385, 0.415);
+    wrapThighs(v, leg, -0.004 + 0.005 * k, 0.006 * k);
+  };
+}
+
 type Bottom = { kind: "jeans" | "trousers" | "shorts" | "brief"; color: string };
 /** What she wears below the top in the full-body view. Dresses need nothing. */
 function bottomFor(outfit: Outfit, color: string): Bottom | null {
   switch (outfit) {
     case "open_shirt": case "tee": case "sweater": case "hoodie": return { kind: "jeans", color: "#41557a" };
     case "blazer": return { kind: "trousers", color: "#2c2c34" };
+    case "coat": return { kind: "trousers", color: "#2c2c34" };
+    // A suit's trousers match the jacket.
+    case "suit": return { kind: "trousers", color };
     case "tank": return { kind: "shorts", color: "#6f8fb8" };
     case "bikini": return { kind: "brief", color };
     default: return null;
@@ -1237,14 +1434,16 @@ function bottomFor(outfit: Outfit, color: string): Bottom | null {
 /** Shoe colour, or null for bare feet. */
 function shoesFor(outfit: Outfit): string | null {
   if (outfit === "bikini" || outfit === "nightdress") return null;
-  return outfit === "dress" || outfit === "blazer" ? "#2a2326" : "#f2f2f2";
+  if (outfit === "saree") return "#c9a26b"; // gold flats
+  if (outfit === "coat") return "#3b2a24"; // brown boots
+  return outfit === "dress" || outfit === "blazer" || outfit === "suit" ? "#2a2326" : "#f2f2f2";
 }
 
 /**
  * Where a thigh stands out further than the pelvis (the top of the legs, under
  * the leg openings), push the point out onto the thigh so fabric covers it.
  */
-function wrapThighs(v: THREE.Vector3, leg: Profile, off: number) {
+function wrapThighs(v: THREE.Vector3, leg: Profile, off: number, soft = 0) {
   const r = radiusAt(leg, v.y);
   for (const s of [-1, 1]) {
     const cx = s * (LEG_X - legLean(v.y));
@@ -1252,60 +1451,99 @@ function wrapThighs(v: THREE.Vector3, leg: Profile, off: number) {
     const d = Math.hypot(dx, v.z);
     if (d < 1e-6) continue;
     const want = r + legBulge(v.y, dx, v.z, s) + off;
-    if (d < want) {
-      v.x = cx + (dx / d) * want;
-      v.z = (v.z / d) * want;
+    // soft: a smooth maximum, so stretched fabric bridges the crease between
+    // belly and thigh instead of following it into a sharp fold.
+    const to = soft ? (d + want + Math.sqrt((d - want) ** 2 + soft * soft)) / 2 : Math.max(d, want);
+    if (to > d) {
+      v.x = cx + (dx / d) * to;
+      v.z = (v.z / d) * to;
     }
   }
 }
 
 /**
- * Front leg opening, 0 at the crotch to 1 at the hip, by |sin| of the angle
- * round the body: a narrow gusset with a rounded bottom (no point), then an
- * edge that rises along the crease between belly and thigh and eases into the
- * hip. sin^1.3 keeps the edge above the straight chord, as a cut fabric edge.
+ * Front leg opening of the briefs, 0 at the crotch to 1 at the hip, by |sin|
+ * of the angle round the body. A hyperbola: a narrow gusset with a rounded
+ * bottom, then long, nearly straight high-cut edges up to the hip bones.
  */
-const legOpening = (side: number) => Math.pow(Math.sin((Math.PI / 2) * THREE.MathUtils.clamp((side - 0.13) / 0.87, 0, 1)), 1.3);
+const GUSSET = 0.13;
+const legOpening = (side: number) => {
+  const w = THREE.MathUtils.clamp((side - 0.03) / 0.97, 0, 1);
+  return (Math.hypot(w, GUSSET) - GUSSET) / (Math.hypot(1, GUSSET) - GUSSET);
+};
 
 /**
- * Bikini briefs (trim) or the seat of trousers/shorts, fitted to the pelvis and
- * the top of the thighs as one surface. Briefs: a narrow rounded gusset, leg
- * openings that curve up to the hips with real side coverage, fuller cover
- * behind, a waistband that dips gently at the front. With trim, the waistband
- * and leg edges turn back to the skin, so the fabric shows a clean edge with a
- * little thickness instead of a paper-thin sheet.
+ * Briefs: a high-cut brief with a wide striped waistband. The waistband sits
+ * high on the hips and dips in a deep U at the front (and less at the back);
+ * the leg openings run from under its lower edge at the hips to the gusset.
  */
-function briefGeometry(torso: Profile, leg: Profile, top: number, off: number, sideHem: number, hemOff = off, trim = false) {
+const BRIEF_SIDE_TOP = 0.7;
+const BRIEF_FRONT_DIP = 0.08;
+const BRIEF_BACK_DIP = 0.035;
+/** The waistband: this many parallel elastic stripes, each this tall. */
+const WAIST_BANDS = 4;
+const WAIST_BAND_H = 0.0105;
+/** How far stretched brief fabric bridges the hollow between belly and thigh (smooth-max width). */
+const BRIDGE = 0.01;
+
+/**
+ * Bikini briefs (trim) or the seat of trousers/shorts (top, sideHem), fitted
+ * to the pelvis and the top of the thighs as one surface. With trim, every
+ * edge turns back to the layer below, so the fabric shows a clean edge with a
+ * little thickness instead of a paper-thin sheet. `strip` (0..WAIST_BANDS-1)
+ * builds one stripe of the briefs' waistband instead, from the top down.
+ */
+function briefGeometry(torso: Profile, leg: Profile, top: number, off: number, sideHem: number, hemOff = off, trim = false, strip = -1) {
+  const waistband = strip >= 0;
   // A closed seat reaches just under the torso, which shows between the legs now that the thighs part.
   const crotch = Math.min(...torso.filter(([r]) => r > 0).map(([, y]) => y)) + (sideHem > 0 ? 0.005 : -0.004);
   const seg = 128;
-  const rows = 48; // fine enough to follow the thigh curve without dipping between rows
+  const rows = waistband ? 4 : 56; // fine enough to follow the thigh curve without dipping between rows
   const pos: number[] = [];
   const idx: number[] = [];
-  const point = (a: number, y: number, o: number) => {
+  const point = (a: number, y: number, o: number, soft: number) => {
     const c = Math.cos(a);
     const R = radiusAt(torso, y) + o;
     const v = new THREE.Vector3(TORSO_SX * R * Math.sin(a), y, R * c * depthAt(y, c >= 0));
     // Near a closed seat's hem the fabric meets the trouser legs flush (hemOff), so there is no ledge.
-    wrapThighs(v, leg, o + (hemOff - off) * (1 - THREE.MathUtils.smoothstep(y - crotch, 0.005, 0.05)));
+    wrapThighs(v, leg, o + (hemOff - off) * (1 - THREE.MathUtils.smoothstep(y - crotch, 0.005, 0.05)), soft);
     return v;
   };
-  // Edge rows (trim): same height as the edge, back at the skin.
+  /** Bottom and top of the fabric at an angle round the body. */
+  const range = (a: number): [number, number] => {
+    const c = Math.cos(a);
+    const front = c >= 0;
+    const side = Math.abs(Math.sin(a)); // 0 front and back, 1 at the hips
+    if (!trim) {
+      // sideHem at or below the crotch gives a closed seat (trousers, shorts).
+      const band = top - (front ? 0.03 : 0.01) * c * c;
+      return [sideHem <= crotch ? crotch : crotch + (sideHem - crotch) * Math.pow(side, front ? 1.5 : 2.2), band];
+    }
+    const bandTop = BRIEF_SIDE_TOP - (front ? BRIEF_FRONT_DIP : BRIEF_BACK_DIP) * c * c;
+    if (waistband) return [bandTop - (strip + 1) * WAIST_BAND_H, bandTop - strip * WAIST_BAND_H];
+    // The body runs a little way up under the waistband, and its leg openings disappear under it at the hips.
+    const bandBottom = bandTop - WAIST_BANDS * WAIST_BAND_H;
+    return [crotch + (bandBottom + 0.003 - crotch) * (front ? legOpening(side) : Math.pow(side, 2.2)), bandBottom + 0.006];
+  };
+  // Edge rows (trim): same height as the edge, turned back to the layer below.
   const first = trim ? -1 : 0;
   const last = trim ? rows + 1 : rows;
   for (let j = first; j <= last; j++) {
     const t = THREE.MathUtils.clamp(j / rows, 0, 1);
-    // A slightly thicker elastic waistband and leg binding.
-    const o = j === first && trim ? 0.0008 : j === last && trim ? 0.0008 : off + (trim ? 0.0012 * THREE.MathUtils.smoothstep(t, 0.84, 0.95) + 0.0006 * (1 - THREE.MathUtils.smoothstep(t, 0.03, 0.1)) : 0);
+    const lip = trim && (j === first || j === last);
+    // Waistband stripes: rounded across (raised in the middle) so each reads as an elastic band;
+    // the outer edges of the band go back to the skin, the seams between stripes to a shallow groove.
+    const outerLip = (strip === 0 && j === last) || (strip === WAIST_BANDS - 1 && j === first);
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * Math.PI * 2;
       const c = Math.cos(a);
-      const front = c >= 0;
-      const side = Math.abs(Math.sin(a)); // 0 front and back, 1 at the hips
-      // sideHem at or below the crotch gives a closed seat (trousers, shorts).
-      const hem = sideHem <= crotch ? crotch : crotch + (sideHem - crotch) * (front ? legOpening(side) : Math.pow(side, 2.2));
-      const band = top - (front ? 0.03 : 0.01) * c * c;
-      const v = point(a, hem + (band - hem) * t, o);
+      const [lo, hi] = range(a);
+      // Fabric volume: the front panel stands off a touch more in its middle, so it reads as cloth, not paint.
+      const fill = trim && !waistband && c > 0 ? 0.0016 * c * c * Math.sin(Math.PI * t) : 0;
+      const o = waistband
+        ? lip ? (outerLip ? 0.0008 : off + 0.0008) : off + 0.0016 + 0.0012 * Math.sin(Math.PI * t)
+        : lip ? 0.0008 : off + fill + (trim ? 0.0006 * (1 - THREE.MathUtils.smoothstep(t, 0.03, 0.1)) : 0);
+      const v = point(a, lo + (hi - lo) * t, o, trim && !lip && !waistband ? BRIDGE : 0);
       pos.push(v.x, v.y, v.z);
     }
   }
@@ -1421,11 +1659,19 @@ function Legs({ figure, torso, outfit, outfitColor, skin, skinLine, ramp }: {
   const shoes = useMemo(() => ({ 1: footGeometry(1, 0.006), [-1]: footGeometry(-1, 0.006) }) as Record<1 | -1, THREE.BufferGeometry>, []);
   // From the crotch up: briefs to just below the hip bones, trousers to a low waist.
   const seat = useMemo(
-    () => (bottom?.kind === "brief" ? briefGeometry(torso, legP, 0.512, 0.005, 0.456, 0.005, true) : briefGeometry(torso, legP, 0.66, 0.011, 0, 0.0075)),
+    () => (bottom?.kind === "brief" ? briefGeometry(torso, legP, 0, 0.005, BRIEF_SIDE_TOP, 0.005, true) : briefGeometry(torso, legP, 0.66, 0.011, 0, 0.0075)),
+    [torso, legP, bottom?.kind],
+  );
+  // The briefs' waistband: parallel elastic bands over the top edge, each its own strip with its own outline.
+  const waistband = useMemo(
+    () => (bottom?.kind === "brief" ? Array.from({ length: WAIST_BANDS }, (_, k) => briefGeometry(torso, legP, 0, 0.005, BRIEF_SIDE_TOP, 0.005, true, k)) : []),
     [torso, legP, bottom?.kind],
   );
   const bottomColor = bottom?.color;
-  const mat = useMemo(() => (bottomColor ? new THREE.MeshToonMaterial({ color: bottomColor, gradientMap: ramp, side: THREE.DoubleSide }) : null), [bottomColor, ramp]);
+  // Briefs shade with soft band edges, like skin: stretched fabric over gentle curves, no blotchy hard bands.
+  const briefRamp = useToonRamp([110, 190, 255], 0.05);
+  const bottomRamp = bottom?.kind === "brief" ? briefRamp : ramp;
+  const mat = useMemo(() => (bottomColor ? new THREE.MeshToonMaterial({ color: bottomColor, gradientMap: bottomRamp, side: THREE.DoubleSide }) : null), [bottomColor, bottomRamp]);
   const line = bottom ? shade(bottom.color, -0.42) : skinLine;
   const shoe = shoesFor(outfit);
   return (
@@ -1459,6 +1705,12 @@ function Legs({ figure, torso, outfit, outfitColor, skin, skinLine, ramp }: {
           <Outlines thickness={LINE} color={line} />
         </mesh>
       )}
+      {mat &&
+        waistband.map((g, k) => (
+          <mesh key={k} geometry={g} material={mat}>
+            <Outlines thickness={LINE * 0.6} color={line} />
+          </mesh>
+        ))}
     </group>
   );
 }
@@ -1666,27 +1918,196 @@ function Arm({ side, skin, sleeve, upperSleeve, forearmSleeve, cuff, skinLine, c
   );
 }
 
+// ---- coat, suit, saree
+
+/**
+ * Open-front coat: over the torso like a heavy jacket, then flaring a little
+ * over the hips down to just above the knee. Sized from the torso at the
+ * hips, so it clears every figure, the trousers and the legs.
+ */
+function coatProfile(p: Profile): Profile {
+  const hip = radiusAt(p, 0.5) + 0.03;
+  const upper = p.filter(([r, y]) => r > 0 && y > 0.56 && y < 1.285).map(([r, y]) => [r + 0.03, y] as [number, number]);
+  return smooth([[hip + 0.045, 0.02], [hip + 0.03, 0.2], [hip + 0.012, 0.38], [hip, 0.5], ...upper, [0.09, 1.29], [0, 1.29]]);
+}
+
+/** Saree skirt top: tied just below the navel. */
+const SAREE_WAIST = 0.7;
+const SAREE_HEM = -0.655;
+
+/**
+ * The wrapped saree skirt, from the waist to the ankles: close round the
+ * hips, then falling nearly straight with a slight flare. Open at both ends.
+ */
+function sareeSkirtProfile(p: Profile): Profile {
+  const hip = radiusAt(p, 0.5) + 0.012;
+  const mid = p.filter(([r, y]) => r > 0 && y > 0.52 && y < SAREE_WAIST).map(([r, y]) => [r + 0.008, y] as [number, number]);
+  return smooth([[hip + 0.03, SAREE_HEM], [hip + 0.02, -0.4], [hip + 0.008, 0], [hip + 0.002, 0.3], [hip, 0.45], ...mid, [radiusAt(p, SAREE_WAIST) + 0.006, SAREE_WAIST]]);
+}
+
+/**
+ * Depth of the saree skirt (share of its width): at least as deep as the
+ * body, and deeper than the torso below the hips, so it falls over the
+ * front of the thighs and the seat instead of hugging them.
+ */
+const sareeDepth = (y: number, front: boolean) => Math.max(depthAt(y, front), front ? 0.78 : 0.86);
+/** Applies sareeDepth to the skirt lathe (built with the torso depth). */
+const SAREE_SKIRT_WARP = (v: THREE.Vector3) => {
+  v.z *= sareeDepth(v.y, v.z >= 0) / depthAt(v.y, v.z >= 0);
+};
+
+/** A point on the saree skirt's front (x across, y height), off the cloth. */
+function skirtPoint(skirt: Profile, x: number, y: number, off: number): V3 {
+  const R = radiusAt(skirt, y) + off;
+  const k = Math.min(0.98, Math.abs(x) / (TORSO_SX * R));
+  return [x, squashY(y), sareeDepth(y, true) * R * Math.sqrt(1 - k * k)];
+}
+
+/** A loop round the saree skirt at height y (the hem border). */
+function aroundSkirt(skirt: Profile, y: number, off: number, n = 64): V3[] {
+  const R = radiusAt(skirt, y) + off;
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const c = Math.cos(a);
+    return [TORSO_SX * R * Math.sin(a), squashY(y), R * c * sareeDepth(y, c >= 0)] as V3;
+  });
+}
+
+/** Front pleats of the saree: soft vertical folds, gathered at the waist and fuller lower down, on the skirt surface. */
+function pleatGeometry(skirt: Profile) {
+  const n = 64;
+  const m = 56;
+  const half = 0.065;
+  const top = SAREE_WAIST - 0.03;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= m; j++) {
+    const y = top + (SAREE_HEM + 0.004 - top) * (j / m);
+    const depth = 0.0055 * THREE.MathUtils.smoothstep(top - y, 0, 0.25);
+    for (let i = 0; i <= n; i++) {
+      const x = -half + (2 * half * i) / n;
+      // Folds fade out at the panel's sides so it merges into the skirt.
+      const fold = (0.5 + 0.5 * Math.cos((2 * Math.PI * x) / 0.021)) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), half * 0.6, half));
+      pos.push(...skirtPoint(skirt, x, y, 0.0025 + depth * fold));
+    }
+  }
+  for (let j = 0; j < m; j++) {
+    for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i;
+      idx.push(a, a + n + 2, a + 1, a, a + n + 1, a + n + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return smoothNormals(g);
+}
+
+/**
+ * The pallu: from the right of the waist, diagonally up across the chest,
+ * over the left shoulder and down the back. Built as rows across the strip,
+ * laid on the body (and the bust) just over the blouse. Returns the strip
+ * and its two long edges, for the border.
+ */
+function palluGeometry(torso: Profile, bust: number) {
+  const off = COVER.saree + 0.007;
+  const across = 10;
+  const rows: V3[][] = [];
+  const row = (f: (u: number) => V3) => rows.push(Array.from({ length: across + 1 }, (_, j) => f((j / across) * 2 - 1)));
+  // Diagonal across the front.
+  const [ax, ay] = [-0.155, SAREE_WAIST - 0.015];
+  const [bx, by] = [0.122, 1.165];
+  const len = Math.hypot(bx - ax, by - ay);
+  const [nx, ny] = [-(by - ay) / len, (bx - ax) / len];
+  for (let i = 0; i <= 32; i++) {
+    const t = i / 32;
+    const w = 0.038 + 0.04 * Math.sin(Math.PI * Math.min(1, t * 1.15));
+    const cx = ax + (bx - ax) * t;
+    const cy = ay + (by - ay) * t;
+    row((u) => onTorso(torso, cx + nx * u * w, cy + ny * u * w, off, 1, bust));
+  }
+  // Up over the left shoulder and down the back, widening as it falls.
+  const sx = 0.122;
+  const peak = shoulderTop(torso, sx);
+  // Across runs the same way as on the diagonal (u = 1 towards the neck), so the strip does not twist.
+  for (const y of [1.2, peak - 0.03]) row((u) => onTorso(torso, sx - u * 0.034, y, off, 1, bust));
+  row((u) => [sx - u * 0.034, squashY(peak) + off, 0]);
+  const back = [peak - 0.03, 1.16, 1.06, 0.95, 0.84, 0.73, 0.62];
+  back.forEach((y, k) => {
+    const w = 0.034 + 0.04 * (k / (back.length - 1));
+    row((u) => onTorso(torso, sx - 0.01 * (k / back.length) - u * w, y, off, -1));
+  });
+  const pos: number[] = [];
+  const idx: number[] = [];
+  rows.forEach((r) => r.forEach((p) => pos.push(...p)));
+  for (let k = 0; k < rows.length - 1; k++) {
+    for (let j = 0; j < across; j++) {
+      const a = k * (across + 1) + j;
+      const c = a + across + 1;
+      // Wound so the normals face out (the outline shell needs that).
+      idx.push(a, c, a + 1, a + 1, c, c + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return { geo: smoothNormals(g), edges: [rows.map((r) => r[0]), rows.map((r) => r[across])] as [V3[], V3[]] };
+}
+
+/** The saree's draped parts: skirt, front pleats, pallu, and gold borders on the pallu and hem. */
+function Saree({ torso, bust, cloth, line, ramp }: { torso: Profile; bust: number; cloth: THREE.Material; line: string; ramp: THREE.Texture }) {
+  const skirtP = useMemo(() => sareeSkirtProfile(torso), [torso]);
+  const skirt = useLathe(skirtP, { warp: SAREE_SKIRT_WARP });
+  const pleats = useMemo(() => pleatGeometry(skirtP), [skirtP]);
+  const pallu = useMemo(() => palluGeometry(torso, bust), [torso, bust]);
+  const hem = useMemo(() => aroundSkirt(skirtP, SAREE_HEM + 0.008, 0.002), [skirtP]);
+  const gold = useMemo(() => new THREE.MeshToonMaterial({ color: "#d4b06a", gradientMap: ramp }), [ramp]);
+  return (
+    <group>
+      <mesh geometry={skirt} material={cloth}>
+        <Outlines thickness={LINE} color={line} />
+      </mesh>
+      <mesh geometry={pleats} material={cloth} />
+      <mesh geometry={pallu.geo} material={cloth}>
+        <Outlines thickness={LINE} color={line} polygonOffset polygonOffsetFactor={4} />
+      </mesh>
+      <Polyline points={pallu.edges[0]} radius={0.003} material={gold} />
+      <Polyline points={pallu.edges[1]} radius={0.003} material={gold} />
+      <Polyline points={hem} radius={0.004} material={gold} />
+    </group>
+  );
+}
+
 function OutfitMesh({ appearance, torso, bustR, cloth, ramp }: { appearance: Appearance; torso: Profile; bustR: number; cloth: THREE.Material; ramp: THREE.Texture }) {
   const outfit = appearance.outfit;
   const top = useMemo(() => topProfile(outfit, torso), [outfit, torso]);
   // Every torso layer carries the same bust, so fabric follows it exactly.
   const inner = useLathe(top ?? [[0, 1], [0, 1.01]], { bust: bustR });
-  const shirt = useLathe(useMemo(() => garment(torso, 0.026, 1.285, 0.086), [torso]), { open: 0.34, bust: bustR });
+  // The open layer: the shirt over the tee, or the coat over its roll-neck.
+  const isCoat = outfit === "coat";
+  const openP = useMemo(() => (isCoat ? coatProfile(torso) : garment(torso, 0.026, 1.285, 0.086)), [isCoat, torso]);
+  const shirt = useLathe(openP, { open: isCoat ? 0.3 : 0.34, bust: bustR });
   // The band runs round the ribcage under the cups; its top edge follows the lower curve of the bust.
-  const underBust = bustR ? cupFrame(bustR).bottom : 0.99;
-  const bikiniBand = useLathe(useMemo(() => band(torso, underBust - 0.026, underBust + 0.004, 0.005), [torso, underBust]), { bust: bustR });
+  // Bra (bikini top): the bust takes a push-up shape, on the skin and every layer over it.
+  const push = outfit === "bikini" ? 1 : 0;
+  const underBust = bustR ? underBustY(bustR, push) : 0.99;
+  const bikiniBand = useLathe(useMemo(() => band(torso, underBust - 0.024, underBust + 0.002, 0.005), [torso, underBust]), { bust: bustR, push });
   const laceMat = useMemo(() => new THREE.MeshBasicMaterial({ color: shade(appearance.outfit_color, 0.18) }), [appearance.outfit_color]);
   const clothLine = shade(appearance.outfit_color, -0.42);
   const accent = shade(appearance.outfit_color, -0.12);
   const isShirt = outfit === "open_shirt";
   const tee = useMemo(() => new THREE.MeshToonMaterial({ color: "#f5f2ee", gradientMap: ramp }), [ramp]);
+  // Roll-neck under the coat: dark under a light coat, cream under a dark one.
+  const light = new THREE.Color(appearance.outfit_color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.55;
+  const knit = useMemo(() => new THREE.MeshToonMaterial({ color: light ? "#33313a" : "#efe9df", gradientMap: ramp }), [light, ramp]);
+  const button = useMemo(() => new THREE.MeshToonMaterial({ color: shade(appearance.outfit_color, -0.3), gradientMap: ramp }), [appearance.outfit_color, ramp]);
   const strapped = outfit === "tank" || outfit === "dress" || outfit === "nightdress";
   const thin = outfit === "nightdress";
   return (
     <group>
       {top && (
-        <mesh geometry={inner} material={isShirt ? tee : cloth}>
-          <Outlines thickness={LINE} color={isShirt ? "#8c8580" : clothLine} />
+        <mesh geometry={inner} material={isShirt ? tee : isCoat ? knit : cloth}>
+          <Outlines thickness={LINE} color={isShirt ? "#8c8580" : isCoat ? shade(light ? "#33313a" : "#efe9df", -0.4) : clothLine} />
         </mesh>
       )}
       {isShirt && (
@@ -1722,12 +2143,24 @@ function OutfitMesh({ appearance, torso, bustR, cloth, ramp }: { appearance: App
           <mesh geometry={bikiniBand} material={cloth}>
             <Outlines thickness={LINE} color={clothLine} />
           </mesh>
-          <Cups torso={torso} r={bustR} material={cloth} line={clothLine} />
-          {/* Halter strings from the top of each cup, up the chest, round the back of the neck. */}
+          <Cups torso={torso} r={bustR} push={push} material={cloth} line={clothLine} />
+          {/* Thin straps straight up from each cup, over the shoulder and down the back to the band. */}
           {([-1, 1] as const).map((s) => {
-            const tip = cupTip(torso, bustR, s);
-            const points: V3[] = [tip, onTorso(torso, s * 0.066, 1.17, 0.004, 1, bustR), onTorso(torso, s * 0.058, 1.25, 0.004), [s * 0.056, 1.335, 0.018], [s * 0.05, 1.375, -0.034]];
-            return <Polyline key={s} points={points} radius={0.0035} material={cloth} />;
+            const start = cupStrapPoint(torso, bustR, s, push, 0.006);
+            const sx = s * 0.1;
+            const peak = shoulderTop(torso, sx);
+            // Sampled densely so the straight segments follow the curve of the chest and back, not dip under it.
+            const up = Array.from({ length: 7 }, (_, k) => {
+              const t = (k + 1) / 8;
+              const y = start[1] + (peak - 0.012 - start[1]) * t;
+              return onTorso(torso, sx + s * 0.012 * (1 - t), y, 0.0058, 1, bustR, push);
+            });
+            const down = Array.from({ length: 7 }, (_, k) => {
+              const t = k / 6;
+              return onTorso(torso, sx + s * 0.02 * t, peak - 0.012 + (underBust - 0.006 - peak + 0.012) * t, 0.0058, -1);
+            });
+            const points: V3[] = [start, ...up, [sx, squashY(peak) + 0.0058, 0], ...down];
+            return <Polyline key={s} points={points} radius={0.0032} material={cloth} />;
           })}
         </group>
       )}
@@ -1752,7 +2185,37 @@ function OutfitMesh({ appearance, torso, bustR, cloth, ramp }: { appearance: App
           ))}
         </group>
       )}
-      {outfit === "blazer" && (
+      {isCoat && (
+        <group>
+          <mesh geometry={shirt} material={cloth}>
+            {/* Offset back, so the shell does not fight the coat's inside where it hangs open. */}
+            <Outlines thickness={LINE} color={clothLine} polygonOffset polygonOffsetFactor={4} />
+          </mesh>
+          {/* Wide lapels down the opening, and a turned-up collar at the back of the neck. */}
+          {([-1, 1] as const).map((s) => (
+            <mesh key={s} position={onTorso(torso, s * 0.085, 1.17, 0.036, 1, bustR)} rotation={[-0.2, s * 0.35, -s * 0.32]} material={cloth}>
+              <boxGeometry args={[0.04, 0.15, 0.008]} />
+              <Outlines thickness={LINE} color={clothLine} />
+            </mesh>
+          ))}
+          <mesh position={[0, 1.3, -0.012]} rotation={[Math.PI / 2 + 0.15, 0, 0]} scale={[1.15, 0.95, 1]} material={cloth}>
+            <torusGeometry args={[0.083, 0.016, 12, 40, Math.PI * 1.25]} />
+            <Outlines thickness={LINE} color={clothLine} />
+          </mesh>
+        </group>
+      )}
+      {outfit === "saree" && <Saree torso={torso} bust={bustR} cloth={cloth} line={clothLine} ramp={ramp} />}
+      {outfit === "suit" && (
+        // Two buttons on the closed jacket.
+        <group>
+          {[0.96, 0.88].map((y) => (
+            <mesh key={y} position={onTorso(torso, 0.012, y, COVER.suit + 0.003, 1, bustR)} material={button}>
+              <sphereGeometry args={[0.0065, 12, 10]} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {(outfit === "blazer" || outfit === "suit") && (
         <group>
           {/* Blouse V and lapels, on the upper chest above the bust. */}
           <mesh position={onTorso(torso, 0, 1.235, COVER.blazer + 0.002)} rotation={[-0.25, 0, -Math.PI / 2]}>
@@ -1833,9 +2296,11 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
   const skinMat = useMemo(() => new THREE.MeshToonMaterial({ color: appearance.skin_tone, gradientMap: skinRamp }), [appearance.skin_tone, skinRamp]);
   // Faces stay mostly flat-lit, as in illustration.
   const faceMat = useMemo(() => new THREE.MeshToonMaterial({ color: appearance.skin_tone, gradientMap: faceRamp }), [appearance.skin_tone, faceRamp]);
+  // The bikini (bra and briefs) shades with soft band edges, like the briefs: no hard band across the moulded cups.
+  const clothRamp = appearance.outfit === "bikini" ? skinRamp : ramp;
   const clothMat = useMemo(
-    () => new THREE.MeshToonMaterial({ color: appearance.outfit_color, gradientMap: ramp, side: THREE.DoubleSide }),
-    [appearance.outfit_color, ramp],
+    () => new THREE.MeshToonMaterial({ color: appearance.outfit_color, gradientMap: clothRamp, side: THREE.DoubleSide }),
+    [appearance.outfit_color, clothRamp],
   );
   const headGeo = useHeadGeometry(appearance.face);
   const full = !!appearance.full_body;
@@ -1843,7 +2308,9 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
   const torsoP = useMemo(() => torsoProfile(figure, full), [figure, full]);
   // The bikini needs a bust to sit on, even with the default build.
   const bustR = BUST[appearance.bust ?? ""] || (appearance.outfit === "bikini" ? 0.042 : 0);
-  const torso = useLathe(torsoP, { bust: bustR });
+  // Full body: the pelvis blends smoothly over the tops of the thighs (one skin surface, no seam).
+  const hipWarp = useMemo(() => (full ? blendHips(legProfile(figure)) : undefined), [full, figure]);
+  const torso = useLathe(torsoP, { bust: bustR, push: appearance.outfit === "bikini" ? 1 : 0, warp: hipWarp });
   const skinLine = shade(appearance.skin_tone, -0.38);
   const clothLine = shade(appearance.outfit_color, -0.42);
   const brow = mix(shade(appearance.hair_color, 0.1), "#3b2620", 0.35);
@@ -1976,6 +2443,8 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
         <mesh geometry={torso} material={skinMat}>
           <Outlines thickness={LINE} color={skinLine} />
         </mesh>
+        <Navel torso={torsoP} skin={appearance.skin_tone} ramp={skinRamp} />
+        {appearance.outfit === "bikini" && bustR > 0 && <Cleavage torso={torsoP} r={bustR} push={1} skin={appearance.skin_tone} ramp={skinRamp} />}
         <OutfitMesh appearance={appearance} torso={torsoP} bustR={bustR} cloth={clothMat} ramp={ramp} />
         {full && <Legs figure={figure} torso={torsoP} outfit={outfit} outfitColor={appearance.outfit_color} skin={skinMat} skinLine={skinLine} ramp={ramp} />}
         {([-1, 1] as const).map((s) => (

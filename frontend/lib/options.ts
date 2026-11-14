@@ -55,6 +55,9 @@ export const OUTFITS: { value: Outfit; label: string; adult?: boolean }[] = [
   { value: "dress", label: "Dress" },
   { value: "blazer", label: "Blazer" },
   { value: "tank", label: "Tank top" },
+  { value: "coat", label: "Coat" },
+  { value: "suit", label: "Suit" },
+  { value: "saree", label: "Saree" },
   { value: "nightdress", label: "Night dress", adult: true },
   { value: "bikini", label: "Bikini", adult: true },
 ];

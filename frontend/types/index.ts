@@ -39,7 +39,7 @@ export type Figure = "" | "slim" | "curvy";
 export type Hairstyle = "long_straight" | "long_wavy" | "bob" | "ponytail" | "bun" | "pixie" | "curly";
 export type Face = "soft" | "oval" | "heart" | "angular";
 export type Bangs = "side_part" | "curtain" | "blunt";
-export type Outfit = "open_shirt" | "tee" | "hoodie" | "dress" | "blazer" | "sweater" | "tank" | "nightdress" | "bikini";
+export type Outfit = "open_shirt" | "tee" | "hoodie" | "dress" | "blazer" | "sweater" | "tank" | "coat" | "suit" | "saree" | "nightdress" | "bikini";
 export type VisualStyle = "natural" | "elegant" | "sporty" | "artsy";
 
 export type Traits = {
