@@ -237,17 +237,15 @@ func (s *Service) planOutfit(ctx context.Context, user *auth.User, content strin
 		s.Log.Warn("outfit request: today's look", "err", err)
 		return nil
 	}
+	// Changing back means her saved outfit (the one set in Personalise), not
+	// her daily look.
 	if revert {
-		usual, err := companion.UsualLook(ctx, s.DB, user.ID, comp.Appearance, now)
-		if err != nil {
-			s.Log.Warn("outfit request: usual look", "err", err)
-			return nil
+		a := comp.Appearance
+		name := lookName(a.Outfit, a.OutfitColor)
+		if today.IsSaved(a) {
+			return &outfitPlan{outfit: a.Outfit, color: a.OutfitColor, note: fmt.Sprintf(outfitAlreadyNote, "your usual look ("+name+")")}
 		}
-		name := lookName(usual.Outfit, usual.OutfitColor)
-		if today.Source != companion.LookAsked {
-			return &outfitPlan{outfit: usual.Outfit, color: usual.OutfitColor, note: fmt.Sprintf(outfitAlreadyNote, "your usual look ("+name+")")}
-		}
-		return &outfitPlan{outfit: usual.Outfit, color: usual.OutfitColor, change: true, revert: true,
+		return &outfitPlan{outfit: a.Outfit, color: a.OutfitColor, change: true, revert: true,
 			note: fmt.Sprintf(outfitGoNote, "your usual look again ("+name+")")}
 	}
 	if slices.Contains(companion.AdultOutfits, outfit) && !user.AgeVerified {
@@ -271,7 +269,7 @@ type outfitPayload struct {
 	UserID string `json:"user_id"`
 	Outfit string `json:"outfit"`
 	Color  string `json:"color"`
-	// Revert: back to her usual look; Outfit and Color only name it in her message.
+	// Revert: back in her saved look (Outfit and Color are it); only changes her message.
 	Revert bool `json:"revert,omitempty"`
 }
 
@@ -301,17 +299,11 @@ func (s *Service) OutfitChange(ctx context.Context, payload json.RawMessage) err
 		return err
 	}
 	now := time.Now()
-	if p.Revert {
-		if err := companion.ClearTodayLook(ctx, s.DB, p.UserID); err != nil {
-			return err
-		}
-	} else {
-		if !slices.Contains(companion.Outfits, p.Outfit) {
-			return fmt.Errorf("unknown outfit %q", p.Outfit)
-		}
-		if err := companion.SetTodayLook(ctx, s.DB, p.UserID, p.Outfit, p.Color, now); err != nil {
-			return err
-		}
+	if !slices.Contains(companion.Outfits, p.Outfit) {
+		return fmt.Errorf("unknown outfit %q", p.Outfit)
+	}
+	if err := companion.SetTodayLook(ctx, s.DB, p.UserID, p.Outfit, p.Color, now); err != nil {
+		return err
 	}
 	if err := rhythm.EndAppOverride(ctx, s.DB, p.UserID, rhythm.KindChanging, now); err != nil {
 		return err

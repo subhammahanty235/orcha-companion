@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -114,16 +115,11 @@ func LookDay(cfg rhythm.Config, t time.Time) time.Time {
 }
 
 // TodayLook is what she wears now: the outfit the user asked for today, else
-// her usual look (UsualLook).
+// a towel if she is just out of her morning shower (SurpriseLooks), else her
+// saved look (FixedLook) or her daily look. An outfit asked for that is her
+// saved look (she changed back) counts as her saved look.
 func TodayLook(ctx context.Context, db database.DB, userID string, a Appearance, now time.Time) (Look, error) {
 	return todayLook(ctx, db, userID, a, now, true)
-}
-
-// UsualLook is what she wears now without an outfit asked for in chat: a
-// towel if she is just out of her morning shower (SurpriseLooks), else her
-// saved look (FixedLook) or her daily look. Changing back puts her in it.
-func UsualLook(ctx context.Context, db database.DB, userID string, a Appearance, now time.Time) (Look, error) {
-	return todayLook(ctx, db, userID, a, now, false)
 }
 
 func todayLook(ctx context.Context, db database.DB, userID string, a Appearance, now time.Time, asked bool) (Look, error) {
@@ -140,6 +136,9 @@ func todayLook(ctx context.Context, db database.DB, userID string, a Appearance,
 		switch {
 		case err == nil:
 			l.Source = LookAsked
+			if l.IsSaved(a) {
+				l.Source = LookSaved
+			}
 			return l, nil
 		case !errors.Is(err, pgx.ErrNoRows):
 			return Look{}, err
@@ -177,9 +176,13 @@ func SetTodayLook(ctx context.Context, db database.DB, userID string, outfit, co
 	return err
 }
 
-// ClearTodayLook drops the outfit the user asked for, so she is back in her
-// usual look.
-func ClearTodayLook(ctx context.Context, db database.DB, userID string) error {
-	_, err := db.Exec(ctx, `DELETE FROM companion_looks WHERE user_id = $1`, userID)
-	return err
+// IsSaved reports whether the look is her saved outfit and colour.
+func (l Look) IsSaved(a Appearance) bool {
+	return l.Outfit == a.Outfit && strings.EqualFold(l.OutfitColor, a.OutfitColor)
+}
+
+// WearSaved puts her in her saved outfit and colour for the rest of her day
+// ("change back"), whatever her daily look is.
+func WearSaved(ctx context.Context, db database.DB, userID string, a Appearance, now time.Time) error {
+	return SetTodayLook(ctx, db, userID, a.Outfit, a.OutfitColor, now)
 }

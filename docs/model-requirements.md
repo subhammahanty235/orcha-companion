@@ -160,7 +160,8 @@ claim she just showered ("haan towel mein hi hoon, 2 min de 🙈" is fine,
 "I just got out of the shower" is not).
 
 **Changing back.** "change back", "wear your usual outfit", "purane kapde
-pehen lo" use the same lines, with `<look>` written as `your usual look again
+pehen lo" put her in her saved outfit (set in Personalise) for the rest of
+the day, whatever her daily look is. They use the same lines, with `<look>` written as `your usual look again
 (a cream coat)` (going to change) or `your usual look (a cream coat)`
 (already wearing it). The `changed` message then says `your usual look (a
 cream coat)`.

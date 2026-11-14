@@ -43,11 +43,15 @@ function Editor({ companion }: { companion: Companion }) {
     relationship: JSON.stringify(relationship) !== JSON.stringify(companion.relationship),
   };
 
+  // She wears something other than the saved outfit today (daily look, an outfit asked for, her shower towel).
+  const today = companion.today;
+  const notSaved = !!today && (today.outfit !== companion.appearance.outfit || today.outfit_color.toLowerCase() !== companion.appearance.outfit_color.toLowerCase());
+
   async function resetLook() {
     setBusy(true);
     try {
       setCompanion(await api.companion.resetLook());
-      toast.success("She's back in her usual look.");
+      toast.success("She's in her saved outfit for the rest of the day.");
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -88,10 +92,17 @@ function Editor({ companion }: { companion: Companion }) {
             <CompanionAvatar appearance={appearance} framing="bust" interactive />
           </div>
           <div className="grid content-start gap-6">
-            {companion.today?.source === "asked" && (
+            {notSaved && (
               <div className="flex items-center justify-between gap-3 rounded-sm border border-border p-4">
-                <p className="text-xs text-muted-foreground">Today she&apos;s wearing what you asked for in chat.</p>
-                <Button size="sm" variant="outline" onClick={() => void resetLook()} disabled={busy}>Back to her usual look</Button>
+                <p className="text-xs text-muted-foreground">
+                  {companion.today?.source === "asked"
+                    ? "Today she's wearing what you asked for in chat."
+                    : companion.today?.source === "shower"
+                      ? "She's just out of her morning shower."
+                      : "Today she picked her own outfit (New look every day)."}{" "}
+                  This puts her in the outfit saved here for the rest of the day.
+                </p>
+                <Button size="sm" variant="outline" className="shrink-0" onClick={() => void resetLook()} disabled={busy}>Wear saved outfit</Button>
               </div>
             )}
             <AppearanceEditor value={appearance} onChange={setAppearance} />

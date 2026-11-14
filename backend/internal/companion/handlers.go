@@ -44,16 +44,21 @@ func (h *Handlers) Get(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, r, http.StatusOK, c, err)
 }
 
-// ResetLook handles DELETE /api/companion/look: she goes back to her usual
-// look right away (the outfit asked for in chat is dropped).
+// ResetLook handles DELETE /api/companion/look: she wears her saved outfit
+// and colour right away, for the rest of her day (instead of her daily look
+// or an outfit asked for in chat).
 func (h *Handlers) ResetLook(w http.ResponseWriter, r *http.Request) {
 	u := auth.UserFrom(r.Context())
-	if err := ClearTodayLook(r.Context(), h.Store.DB, u.ID); err != nil {
+	c, err := h.Store.Get(r.Context(), u.ID)
+	if err != nil {
 		httpx.WriteErr(w, r, err)
 		return
 	}
-	c, err := h.Store.Get(r.Context(), u.ID)
-	h.respond(w, r, http.StatusOK, c, err)
+	if err := WearSaved(r.Context(), h.Store.DB, u.ID, c.Appearance, time.Now()); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	h.respond(w, r, http.StatusOK, c, nil)
 }
 
 // UpdateIdentity handles PATCH /api/companion.
