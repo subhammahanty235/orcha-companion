@@ -940,7 +940,58 @@ function band(p: Profile, from: number, to: number, offset: number): Profile {
   return [start, ...mid, [radiusAt(p, to) + offset, to]];
 }
 
-/** Top garment per outfit; null when it has none (bikini). */
+/** Lingerie sets: a bra-like top over a push-up bust, with the briefs. */
+const LINGERIE: Outfit[] = ["bikini", "bralette", "babydoll", "bodysuit"];
+/** How much each set lifts the bust (bustHeight); 0 for everything else. */
+function pushFor(outfit: Outfit) {
+  return outfit === "bikini" ? 1 : outfit === "bodysuit" ? 0.4 : LINGERIE.includes(outfit) ? 0.6 : 0;
+}
+
+/** Where the babydoll and bralette necklines sit, over the top of the bust. */
+const LINGERIE_TOP = 1.105;
+/**
+ * The bodysuit: a scoop-necked body that runs down into the briefs (its
+ * seat). Low down it lies at the briefs' own offset, so the two read as one
+ * piece with no hem across the hips.
+ */
+const BODYSUIT_BOTTOM = 0.5;
+function bodysuitProfile(p: Profile): Profile {
+  const pts = p
+    .filter(([r, y]) => r > 0 && y >= BODYSUIT_BOTTOM && y < 1.11)
+    .map(([r, y]) => [r + 0.0062 + 0.0038 * THREE.MathUtils.smoothstep(y, 0.66, 0.8), y] as [number, number]);
+  return [[0, BODYSUIT_BOTTOM], ...pts, [0.17, 1.11], [0, 1.11]];
+}
+
+/**
+ * Babydoll: fitted over the bust, then falling loose and flaring out to a
+ * hem over the top of the hips, open at the bottom so the briefs show under it.
+ */
+function babydollProfile(p: Profile): Profile {
+  const hem = 0.52;
+  const body = p
+    .filter(([r, y]) => r > 0 && y > hem + 0.04 && y < LINGERIE_TOP)
+    .map(([r, y]) => [r + 0.008 + 0.06 * THREE.MathUtils.smoothstep(0.99 - y, 0, 0.47), y] as [number, number]);
+  return smooth([[radiusAt(p, hem) + 0.072, hem], ...body, [radiusAt(p, LINGERIE_TOP) + 0.008, LINGERIE_TOP], [0, LINGERIE_TOP]]);
+}
+
+/**
+ * A wrap of cloth from `bottom` up to under the arms (a towel, a bedsheet):
+ * snug over the bust, standing off the waist, then falling over the hips and
+ * thighs with a slight flare (deepened like the saree skirt, SAREE_SKIRT_WARP).
+ * Open at both ends.
+ */
+const WRAP_TOP = 1.125;
+function wrapProfile(p: Profile, bottom: number, flare: number): Profile {
+  const hip = radiusAt(p, 0.5) + 0.02;
+  const upper = p.filter(([r, y]) => r > 0 && y > 0.56 && y < WRAP_TOP).map(([r, y]) => [Math.max(r + 0.016, hip - 0.4 * (y - 0.5)), y] as [number, number]);
+  const pts: [number, number][] = [[hip + flare, bottom]];
+  if (bottom < 0) pts.push([hip + flare * 0.6, -0.3], [hip + flare * 0.25, 0.1]);
+  return smooth([...pts, [hip + 0.004, 0.36], [hip, 0.5], ...upper, [radiusAt(p, WRAP_TOP) + 0.016, WRAP_TOP]]);
+}
+const TOWEL_HEM = 0.2;
+const SHEET_HEM = -0.62;
+
+/** Top garment per outfit; null when it has none (bikini, and the wraps, built separately). */
 function topProfile(outfit: Outfit, p: Profile): Profile | null {
   switch (outfit) {
     case "open_shirt": return garment(p, 0.008, 1.27, 0.07); // white tee under the open shirt
@@ -959,18 +1010,24 @@ function topProfile(outfit: Outfit, p: Profile): Profile | null {
     case "dress": return smooth([[0, 0.0], [0.31, 0.0], [0.27, 0.3], [0.22, 0.5], [0.19, 0.62], [0.162, 0.74], [0.143, 0.85], [0.162, 0.99], [0.178, 1.06], [0.188, 1.125], [0, 1.125]]);
     // Satin slip to mid-thigh, low scoop neck.
     case "nightdress": return smooth([[0, 0.15], [0.235, 0.15], [0.205, 0.36], [0.186, 0.52], [0.182, 0.6], [0.158, 0.75], [0.141, 0.85], [0.16, 0.99], [0.176, 1.06], [0.18, 1.1], [0, 1.1]]);
-    case "bikini": return null;
+    case "bikini": case "towel": case "sheet": return null;
+    // Longline lace bra: from the ribs up over the bust.
+    case "bralette": return garment(p, 0.005, LINGERIE_TOP, radiusAt(p, LINGERIE_TOP) + 0.005, 0.9);
+    case "babydoll": return babydollProfile(p);
+    case "bodysuit": return bodysuitProfile(p);
   }
 }
 
 /** Upper-arm sleeve length; long sleeves continue over the forearm. */
 const SLEEVE: Record<Outfit, number> = {
   open_shirt: 0.3, tee: 0.13, sweater: 0.34, hoodie: 0.34, blazer: 0.34, suit: 0.34, coat: 0.34, saree: 0.1, tank: 0, dress: 0, nightdress: 0, bikini: 0,
+  bralette: 0, babydoll: 0, bodysuit: 0, towel: 0, sheet: 0,
 };
 const LONG_SLEEVE: Outfit[] = ["sweater", "hoodie", "blazer", "suit", "coat"];
 /** How far each top stands off the skin, so the bust is covered by the same garment. */
 const COVER: Record<Outfit, number> = {
   open_shirt: 0.008, tee: 0.01, sweater: 0.016, hoodie: 0.026, blazer: 0.016, suit: 0.016, coat: 0.012, saree: 0.008, tank: 0.008, dress: 0.01, nightdress: 0.008, bikini: 0,
+  bralette: 0.005, babydoll: 0.008, bodysuit: 0.01, towel: 0.016, sheet: 0.016,
 };
 /** Where the saree blouse ends: cropped, so a little midriff shows above the skirt. */
 const SAREE_BLOUSE_BOTTOM = 0.93;
@@ -1090,26 +1147,26 @@ function Polyline({ points, radius, material }: { points: V3[]; radius: number; 
 }
 
 /** A closed loop round the torso at height y (trims, waistbands), following the bust. */
-function aroundTorso(p: Profile, y: number, off: number, bust = 0, n = 48): V3[] {
+function aroundTorso(p: Profile, y: number, off: number, bust = 0, n = 48, push = 0): V3[] {
   const R = radiusAt(p, y) + off;
   return Array.from({ length: n + 1 }, (_, i) => {
     const a = (i / n) * Math.PI * 2;
     const v = new THREE.Vector3(TORSO_SX * R * Math.sin(a), y, R * Math.cos(a));
     v.z *= depthAt(y, v.z >= 0);
-    if (bust && v.z > 0) addBust(v, bust);
+    if (bust && v.z > 0) addBust(v, bust, push);
     v.y = squashY(v.y);
     return v.toArray() as V3;
   });
 }
 
 /** Shoulder straps: up the front from the neckline, over the shoulder, down the back. */
-function Straps({ torso, bust, x, top, off, radius, material }: { torso: Profile; bust: number; x: number; top: number; off: number; radius: number; material: THREE.Material }) {
+function Straps({ torso, bust, x, top, off, radius, material, push = 0 }: { torso: Profile; bust: number; x: number; top: number; off: number; radius: number; material: THREE.Material; push?: number }) {
   return (
     <>
       {([-1, 1] as const).map((s) => {
         const sx = s * x;
         const peak = shoulderTop(torso, sx);
-        const front = [top - 0.012, 1.17, peak - 0.04].map((y) => onTorso(torso, sx, y, off + radius, 1, bust));
+        const front = [top - 0.012, 1.17, peak - 0.04].map((y) => onTorso(torso, sx, y, off + radius, 1, bust, push));
         const back = [peak - 0.04, 1.17, top - 0.012].map((y) => onTorso(torso, sx, y, off + radius, -1));
         return <Polyline key={s} points={[...front, [sx, peak + off + radius, 0], ...back]} radius={radius} material={material} />;
       })}
@@ -1417,7 +1474,7 @@ function blendHips(leg: Profile) {
   };
 }
 
-type Bottom = { kind: "jeans" | "trousers" | "shorts" | "brief"; color: string };
+type Bottom = { kind: "jeans" | "trousers" | "shorts" | "brief"; color: string; plain?: boolean };
 /** What she wears below the top in the full-body view. Dresses need nothing. */
 function bottomFor(outfit: Outfit, color: string): Bottom | null {
   switch (outfit) {
@@ -1427,13 +1484,15 @@ function bottomFor(outfit: Outfit, color: string): Bottom | null {
     // A suit's trousers match the jacket.
     case "suit": return { kind: "trousers", color };
     case "tank": return { kind: "shorts", color: "#6f8fb8" };
-    case "bikini": return { kind: "brief", color };
+    case "bikini": case "bralette": case "babydoll": return { kind: "brief", color };
+    // The bodysuit's seat: briefs without the striped waistband, under its body.
+    case "bodysuit": return { kind: "brief", color, plain: true };
     default: return null;
   }
 }
 /** Shoe colour, or null for bare feet. */
 function shoesFor(outfit: Outfit): string | null {
-  if (outfit === "bikini" || outfit === "nightdress") return null;
+  if (LINGERIE.includes(outfit) || outfit === "nightdress" || outfit === "towel" || outfit === "sheet") return null;
   if (outfit === "saree") return "#c9a26b"; // gold flats
   if (outfit === "coat") return "#3b2a24"; // brown boots
   return outfit === "dress" || outfit === "blazer" || outfit === "suit" ? "#2a2326" : "#f2f2f2";
@@ -1663,9 +1722,10 @@ function Legs({ figure, torso, outfit, outfitColor, skin, skinLine, ramp }: {
     [torso, legP, bottom?.kind],
   );
   // The briefs' waistband: parallel elastic bands over the top edge, each its own strip with its own outline.
+  const banded = bottom?.kind === "brief" && !bottom.plain;
   const waistband = useMemo(
-    () => (bottom?.kind === "brief" ? Array.from({ length: WAIST_BANDS }, (_, k) => briefGeometry(torso, legP, 0, 0.005, BRIEF_SIDE_TOP, 0.005, true, k)) : []),
-    [torso, legP, bottom?.kind],
+    () => (banded ? Array.from({ length: WAIST_BANDS }, (_, k) => briefGeometry(torso, legP, 0, 0.005, BRIEF_SIDE_TOP, 0.005, true, k)) : []),
+    [torso, legP, banded],
   );
   const bottomColor = bottom?.color;
   // Briefs shade with soft band edges, like skin: stretched fabric over gentle curves, no blotchy hard bands.
@@ -2009,13 +2069,12 @@ function pleatGeometry(skirt: Profile) {
  * laid on the body (and the bust) just over the blouse. Returns the strip
  * and its two long edges, for the border.
  */
-function palluGeometry(torso: Profile, bust: number) {
-  const off = COVER.saree + 0.007;
+function palluGeometry(torso: Profile, bust: number, off = COVER.saree + 0.007, waist = SAREE_WAIST) {
   const across = 10;
   const rows: V3[][] = [];
   const row = (f: (u: number) => V3) => rows.push(Array.from({ length: across + 1 }, (_, j) => f((j / across) * 2 - 1)));
   // Diagonal across the front.
-  const [ax, ay] = [-0.155, SAREE_WAIST - 0.015];
+  const [ax, ay] = [-0.155, waist - 0.015];
   const [bx, by] = [0.122, 1.165];
   const len = Math.hypot(bx - ax, by - ay);
   const [nx, ny] = [-(by - ay) / len, (bx - ax) / len];
@@ -2078,18 +2137,63 @@ function Saree({ torso, bust, cloth, line, ramp }: { torso: Profile; bust: numbe
   );
 }
 
+/**
+ * A towel tucked under the arms, to mid-thigh, or a bedsheet wrapped round
+ * her to the ankles with a fold drawn up over one shoulder (as the pallu).
+ */
+function Wrap({ torso, bust, kind, cloth, line, ramp }: { torso: Profile; bust: number; kind: "towel" | "sheet"; cloth: THREE.Material; line: string; ramp: THREE.Texture }) {
+  const towel = kind === "towel";
+  const hemY = towel ? TOWEL_HEM : SHEET_HEM;
+  const prof = useMemo(() => wrapProfile(torso, hemY, towel ? 0.02 : 0.05), [torso, hemY, towel]);
+  const geo = useLathe(prof, { bust, warp: SAREE_SKIRT_WARP });
+  const fold = useMemo(() => (towel ? null : palluGeometry(torso, bust, 0.03, 0.62)), [torso, bust, towel]);
+  // The towel's rolled top edge and its tucked corner; a woven stripe near its hem.
+  const roll = useMemo(() => aroundSkirt(prof, WRAP_TOP - 0.006, 0.002), [prof]);
+  const hem = useMemo(() => aroundSkirt(prof, hemY + 0.03, 0.002), [prof, hemY]);
+  const stripe = useMemo(() => new THREE.MeshToonMaterial({ color: towel ? "#c9d3dc" : "#cfc8e0", gradientMap: ramp }), [towel, ramp]);
+  // The towel's loose end, down the front at one side, tucked in at the top.
+  const edge = useMemo(
+    () => Array.from({ length: 24 }, (_, k) => skirtPoint(prof, -0.075 - 0.012 * (k / 23), WRAP_TOP - 0.012 + (hemY + 0.004 - WRAP_TOP + 0.012) * (k / 23), 0.002)),
+    [prof, hemY],
+  );
+  const tuck = useMemo(() => skirtPoint(prof, -0.07, WRAP_TOP - 0.03, 0.003), [prof]);
+  return (
+    <group>
+      <mesh geometry={geo} material={cloth}>
+        <Outlines thickness={LINE} color={line} />
+      </mesh>
+      <Polyline points={roll} radius={towel ? 0.008 : 0.006} material={cloth} />
+      {towel && (
+        <>
+          <Polyline points={hem} radius={0.004} material={stripe} />
+          <Polyline points={edge} radius={0.0035} material={cloth} />
+          <mesh position={tuck} rotation={[-0.1, -0.35, 0.5]} material={cloth}>
+            <boxGeometry args={[0.03, 0.03, 0.01]} />
+            <Outlines thickness={LINE} color={line} />
+          </mesh>
+        </>
+      )}
+      {fold && (
+        <mesh geometry={fold.geo} material={cloth}>
+          <Outlines thickness={LINE} color={line} polygonOffset polygonOffsetFactor={4} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
 function OutfitMesh({ appearance, torso, bustR, cloth, ramp }: { appearance: Appearance; torso: Profile; bustR: number; cloth: THREE.Material; ramp: THREE.Texture }) {
   const outfit = appearance.outfit;
   const top = useMemo(() => topProfile(outfit, torso), [outfit, torso]);
   // Every torso layer carries the same bust, so fabric follows it exactly.
-  const inner = useLathe(top ?? [[0, 1], [0, 1.01]], { bust: bustR });
+  // Bra (lingerie sets): the bust takes a push-up shape, on the skin and every layer over it.
+  const push = pushFor(outfit);
+  const inner = useLathe(top ?? [[0, 1], [0, 1.01]], { bust: bustR, push });
   // The open layer: the shirt over the tee, or the coat over its roll-neck.
   const isCoat = outfit === "coat";
   const openP = useMemo(() => (isCoat ? coatProfile(torso) : garment(torso, 0.026, 1.285, 0.086)), [isCoat, torso]);
   const shirt = useLathe(openP, { open: isCoat ? 0.3 : 0.34, bust: bustR });
   // The band runs round the ribcage under the cups; its top edge follows the lower curve of the bust.
-  // Bra (bikini top): the bust takes a push-up shape, on the skin and every layer over it.
-  const push = outfit === "bikini" ? 1 : 0;
   const underBust = bustR ? underBustY(bustR, push) : 0.99;
   const bikiniBand = useLathe(useMemo(() => band(torso, underBust - 0.024, underBust + 0.002, 0.005), [torso, underBust]), { bust: bustR, push });
   const laceMat = useMemo(() => new THREE.MeshBasicMaterial({ color: shade(appearance.outfit_color, 0.18) }), [appearance.outfit_color]);
@@ -2101,8 +2205,9 @@ function OutfitMesh({ appearance, torso, bustR, cloth, ramp }: { appearance: App
   const light = new THREE.Color(appearance.outfit_color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.55;
   const knit = useMemo(() => new THREE.MeshToonMaterial({ color: light ? "#33313a" : "#efe9df", gradientMap: ramp }), [light, ramp]);
   const button = useMemo(() => new THREE.MeshToonMaterial({ color: shade(appearance.outfit_color, -0.3), gradientMap: ramp }), [appearance.outfit_color, ramp]);
-  const strapped = outfit === "tank" || outfit === "dress" || outfit === "nightdress";
-  const thin = outfit === "nightdress";
+  const strapped = ["tank", "dress", "nightdress", "bralette", "babydoll", "bodysuit"].includes(outfit);
+  const thin = outfit === "nightdress" || outfit === "babydoll" || outfit === "bralette";
+  const strapTop = outfit === "tank" ? 1.12 : outfit === "dress" ? 1.125 : outfit === "bodysuit" ? 1.11 : outfit === "nightdress" ? 1.1 : LINGERIE_TOP;
   return (
     <group>
       {top && (
@@ -2132,7 +2237,7 @@ function OutfitMesh({ appearance, torso, bustR, cloth, ramp }: { appearance: App
         </group>
       )}
       {strapped && (
-        <Straps torso={torso} bust={bustR} x={thin ? 0.08 : 0.09} top={outfit === "tank" ? 1.12 : outfit === "dress" ? 1.125 : 1.1} off={COVER[outfit]} radius={thin ? 0.0035 : 0.008} material={cloth} />
+        <Straps torso={torso} bust={bustR} push={push} x={thin ? 0.08 : 0.09} top={strapTop} off={COVER[outfit]} radius={thin ? 0.0035 : outfit === "bodysuit" ? 0.006 : 0.008} material={cloth} />
       )}
       {outfit === "nightdress" && (
         // Lace trim along the neckline, over the bust.
@@ -2204,6 +2309,15 @@ function OutfitMesh({ appearance, torso, bustR, cloth, ramp }: { appearance: App
           </mesh>
         </group>
       )}
+      {(outfit === "bralette" || outfit === "babydoll") && (
+        // Scalloped lace along the neckline, and under the bust on the babydoll (where its skirt starts).
+        <group>
+          <Polyline points={aroundTorso(torso, LINGERIE_TOP - 0.004, COVER[outfit] + 0.003, bustR, 64, push)} radius={0.005} material={laceMat} />
+          {outfit === "babydoll" && <Polyline points={aroundTorso(torso, underBust - 0.006, 0.012, bustR, 64, push)} radius={0.0045} material={laceMat} />}
+          {outfit === "bralette" && <Polyline points={aroundTorso(torso, 0.905, 0.008, 0, 64)} radius={0.006} material={laceMat} />}
+        </group>
+      )}
+      {(outfit === "towel" || outfit === "sheet") && <Wrap torso={torso} bust={bustR} kind={outfit} cloth={cloth} line={clothLine} ramp={ramp} />}
       {outfit === "saree" && <Saree torso={torso} bust={bustR} cloth={cloth} line={clothLine} ramp={ramp} />}
       {outfit === "suit" && (
         // Two buttons on the closed jacket.
@@ -2297,7 +2411,7 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
   // Faces stay mostly flat-lit, as in illustration.
   const faceMat = useMemo(() => new THREE.MeshToonMaterial({ color: appearance.skin_tone, gradientMap: faceRamp }), [appearance.skin_tone, faceRamp]);
   // The bikini (bra and briefs) shades with soft band edges, like the briefs: no hard band across the moulded cups.
-  const clothRamp = appearance.outfit === "bikini" ? skinRamp : ramp;
+  const clothRamp = LINGERIE.includes(appearance.outfit) ? skinRamp : ramp;
   const clothMat = useMemo(
     () => new THREE.MeshToonMaterial({ color: appearance.outfit_color, gradientMap: clothRamp, side: THREE.DoubleSide }),
     [appearance.outfit_color, clothRamp],
@@ -2307,10 +2421,10 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
   const figure = appearance.figure ?? "";
   const torsoP = useMemo(() => torsoProfile(figure, full), [figure, full]);
   // The bikini needs a bust to sit on, even with the default build.
-  const bustR = BUST[appearance.bust ?? ""] || (appearance.outfit === "bikini" ? 0.042 : 0);
+  const bustR = BUST[appearance.bust ?? ""] || (LINGERIE.includes(appearance.outfit) ? 0.042 : 0);
   // Full body: the pelvis blends smoothly over the tops of the thighs (one skin surface, no seam).
   const hipWarp = useMemo(() => (full ? blendHips(legProfile(figure)) : undefined), [full, figure]);
-  const torso = useLathe(torsoP, { bust: bustR, push: appearance.outfit === "bikini" ? 1 : 0, warp: hipWarp });
+  const torso = useLathe(torsoP, { bust: bustR, push: pushFor(appearance.outfit), warp: hipWarp });
   const skinLine = shade(appearance.skin_tone, -0.38);
   const clothLine = shade(appearance.outfit_color, -0.42);
   const brow = mix(shade(appearance.hair_color, 0.1), "#3b2620", 0.35);

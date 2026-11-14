@@ -32,6 +32,8 @@ export type Appearance = {
   figure?: Figure;
   /** Show her whole figure instead of the upper body. */
   full_body?: boolean;
+  /** She may pick adult looks herself: lingerie some days, a towel after her shower, a bedsheet while asleep. */
+  surprise_looks?: boolean;
 };
 
 /** "" is the default build. */
@@ -41,7 +43,9 @@ export type Figure = "" | "slim" | "curvy";
 export type Hairstyle = "long_straight" | "long_wavy" | "bob" | "ponytail" | "bun" | "pixie" | "curly";
 export type Face = "soft" | "oval" | "heart" | "angular";
 export type Bangs = "side_part" | "curtain" | "blunt";
-export type Outfit = "open_shirt" | "tee" | "hoodie" | "dress" | "blazer" | "sweater" | "tank" | "coat" | "suit" | "saree" | "nightdress" | "bikini";
+export type Outfit = "open_shirt" | "tee" | "hoodie" | "dress" | "blazer" | "sweater" | "tank" | "coat" | "suit" | "saree" | "nightdress" | "bikini" | "bralette" | "babydoll" | "bodysuit"
+  // Only the app puts her in these (surprise looks): never chosen or asked for.
+  | "towel" | "sheet";
 export type VisualStyle = "natural" | "elegant" | "sporty" | "artsy";
 
 export type Traits = {
@@ -101,7 +105,13 @@ export type Companion = Identity & {
  * outfit the user asked for in chat (until her next wake-up), or the saved
  * look when fixed_look is on.
  */
-export type Look = { outfit: Outfit; outfit_color: string; source: "saved" | "daily" | "asked" };
+export type Look = {
+  outfit: Outfit;
+  outfit_color: string;
+  source: "saved" | "daily" | "asked" | "shower";
+  /** When this look changes during the day (her shower starts or ends); fetch it again then. */
+  until?: string;
+};
 
 /** Her simulated availability. The backend decides it; the UI only shows it. */
 export type PresenceState = "available" | "busy" | "away" | "resting" | "sleeping";

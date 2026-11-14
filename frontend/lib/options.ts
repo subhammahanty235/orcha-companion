@@ -60,6 +60,9 @@ export const OUTFITS: { value: Outfit; label: string; adult?: boolean }[] = [
   { value: "saree", label: "Saree" },
   { value: "nightdress", label: "Night dress", adult: true },
   { value: "bikini", label: "Bikini", adult: true },
+  { value: "bralette", label: "Lace set", adult: true },
+  { value: "babydoll", label: "Babydoll", adult: true },
+  { value: "bodysuit", label: "Bodysuit", adult: true },
 ];
 
 export const BUSTS: { value: Bust; label: string }[] = [
@@ -78,8 +81,8 @@ export const FIGURES: { value: Figure; label: string }[] = [
 /** Removes the adult options, for users who are not age-verified. */
 export function withoutAdultOptions(a: Appearance): Appearance {
   const adultOutfit = OUTFITS.some((o) => o.adult && o.value === a.outfit);
-  if (!adultOutfit && !a.bust && !a.figure && !a.full_body) return a;
-  return { ...a, outfit: adultOutfit ? "open_shirt" : a.outfit, bust: "", figure: "", full_body: false };
+  if (!adultOutfit && !a.bust && !a.figure && !a.full_body && !a.surprise_looks) return a;
+  return { ...a, outfit: adultOutfit ? "open_shirt" : a.outfit, bust: "", figure: "", full_body: false, surprise_looks: false };
 }
 
 export const STYLES: { value: VisualStyle; label: string; hint: string }[] = [
