@@ -115,6 +115,7 @@ func (a *App) Handler() http.Handler {
 	private("GET /api/companion", compH.Get)
 	private("PATCH /api/companion", compH.UpdateIdentity)
 	private("PATCH /api/companion/appearance", compH.UpdateAppearance)
+	private("DELETE /api/companion/look", compH.ResetLook)
 	private("PATCH /api/companion/personality", compH.UpdatePersonality)
 	private("PATCH /api/companion/preferences", compH.UpdateRelationship)
 

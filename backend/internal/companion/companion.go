@@ -44,6 +44,9 @@ type Appearance struct {
 	Bust     string `json:"bust,omitempty"`
 	Figure   string `json:"figure,omitempty"`
 	FullBody bool   `json:"full_body,omitempty"`
+	// SurpriseLooks lets her pick adult looks by herself: lingerie on some
+	// days, a towel after her morning shower, a bedsheet while asleep.
+	SurpriseLooks bool `json:"surprise_looks,omitempty"`
 	// ModelURL is the integration point for a real character asset (GLB).
 	// When set, the frontend loads it instead of the procedural avatar.
 	ModelURL string `json:"model_url,omitempty"`
@@ -99,11 +102,11 @@ type Companion struct {
 var (
 	Hairstyles = []string{"long_straight", "long_wavy", "bob", "ponytail", "bun", "pixie", "curly"}
 	Faces      = []string{"soft", "oval", "heart", "angular"}
-	Outfits    = []string{"open_shirt", "tee", "hoodie", "dress", "blazer", "sweater", "tank", "coat", "suit", "saree", "nightdress", "bikini"}
+	Outfits    = []string{"open_shirt", "tee", "hoodie", "dress", "blazer", "sweater", "tank", "coat", "suit", "saree", "nightdress", "bikini", "bralette", "babydoll", "bodysuit"}
 	Busts      = []string{"", "small", "medium", "large"}
 	Figures    = []string{"", "slim", "curvy"}
 	// AdultOutfits need age verification.
-	AdultOutfits   = []string{"nightdress", "bikini"}
+	AdultOutfits   = []string{"nightdress", "bikini", "bralette", "babydoll", "bodysuit"}
 	Styles         = []string{"natural", "elegant", "sporty", "artsy"}
 	BangsStyles    = []string{"", "side_part", "curtain", "blunt"}
 	CommStyles     = []string{"texting", "warm", "witty", "poetic"}
@@ -163,6 +166,9 @@ func (a Appearance) Restricted() []string {
 	}
 	if a.FullBody {
 		out = append(out, "appearance.full_body")
+	}
+	if a.SurpriseLooks {
+		out = append(out, "appearance.surprise_looks")
 	}
 	return out
 }

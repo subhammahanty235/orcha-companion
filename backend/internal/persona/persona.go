@@ -34,6 +34,8 @@ type Input struct {
 	Timezone string
 	// Presence describes her simulated state (winding down, just woken).
 	Presence string
+	// Wearing is what the app shows her in right now ("a wine red saree").
+	Wearing string
 	// CareMode is set after a recent safety event: gentle, no flirting.
 	CareMode bool
 }
@@ -237,6 +239,9 @@ func richContext(in Input) string {
 	if in.Presence != "" {
 		b.WriteString("\n" + in.Presence + " (This routine is fiction: you are an AI. Never claim real physical activities.)\n")
 	}
+	if in.Wearing != "" {
+		b.WriteString("\nIn the app you are wearing " + in.Wearing + " right now. Mention it only if it comes up.\n")
+	}
 	if len(in.Moments) > 0 {
 		b.WriteString("\nDates to keep in mind:\n")
 		for _, m := range in.Moments {
@@ -330,7 +335,7 @@ func compactValue(s string, max int) string {
 
 // compactContext is the per-turn context block of the Orcha fine-tune
 // (orcha-comparison/docs/style-guide.md section 1, "Context block"): one
-// line per key, in the order time, state, dates, facts, mood, each only when
+// line per key, in the order time, state, wearing, dates, facts, mood, each only when
 // it has a value.
 func compactContext(in Input) string {
 	var parts []string
@@ -339,6 +344,9 @@ func compactContext(in Input) string {
 	}
 	if state := compactPresence(in.Presence); state != "" {
 		parts = append(parts, "state: "+state)
+	}
+	if in.Wearing != "" {
+		parts = append(parts, "wearing: "+in.Wearing)
 	}
 	if len(in.Moments) > 0 {
 		dates := make([]string, 0, len(in.Moments))

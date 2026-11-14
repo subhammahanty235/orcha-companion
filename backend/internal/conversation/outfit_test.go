@@ -20,6 +20,10 @@ func TestOutfitRequest(t *testing.T) {
 		{"I want to see you in saree", "saree", "", true},
 		{"saree mein dekhna hai tumhe", "saree", "", true},
 		{"wear the red saree tonight", "saree", "#7d2c3b", true},
+		{"wear the black babydoll", "babydoll", "#1f1f24", true},
+		{"put on a bodysuit", "bodysuit", "", true},
+		{"wear your pink bralette", "bralette", "#f2b8c6", true},
+		{"wear the black suit", "suit", "#1f1f24", true},
 		// Not a request at all.
 		{"see you tomorrow", "", "", false},
 		{"see you in the morning", "", "", false},
@@ -63,6 +67,29 @@ func TestLookName(t *testing.T) {
 	} {
 		if got := lookName(in[0], in[1]); got != want {
 			t.Errorf("lookName(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+}
+
+func TestRevertRequest(t *testing.T) {
+	for text, want := range map[string]bool{
+		"change back please":                    true,
+		"can you switch back to what you wore?": true,
+		"wear your usual outfit":                true,
+		"go back to your normal clothes":        true,
+		"put on your regular look again":        true,
+		"wapas change kar lo":                   true,
+		"purane kapde pehen lo":                 true,
+		"normal outfit pehno na":                true,
+		// Not asking her to change back.
+		"i'll change back after the gym": false,
+		"your usual outfit is cute":      false,
+		"go back to sleep":               false,
+		"wear a saree":                   false,
+		"see you tomorrow":               false,
+	} {
+		if got := isRevertRequest(text); got != want {
+			t.Errorf("isRevertRequest(%q) = %v, want %v", text, got, want)
 		}
 	}
 }

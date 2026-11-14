@@ -29,13 +29,17 @@ import (
 var outfitNames = map[string]string{
 	"open_shirt": "shirt and jeans", "tee": "t-shirt", "hoodie": "hoodie", "dress": "dress", "blazer": "blazer",
 	"sweater": "sweater", "tank": "tank top", "coat": "coat", "suit": "suit", "saree": "saree",
-	"nightdress": "night dress", "bikini": "bikini",
+	"nightdress": "night dress", "bikini": "bikini", "bralette": "lace bralette set", "babydoll": "babydoll",
+	"bodysuit": "bodysuit", "towel": "towel", "sheet": "bedsheet",
 }
 
 // outfitWords: words for each outfit, English and Hinglish. Checked in this
 // order, so "night dress" wins over "dress" and "t-shirt" over "shirt".
 var outfitWords = []struct{ outfit, words string }{
 	{"nightdress", `night ?dress|nighty|nightie|night ?gown|slip dress`},
+	{"babydoll", `baby ?doll`},
+	{"bodysuit", `body ?suit`},
+	{"bralette", `bralette|lace (set|lingerie)`},
 	{"bikini", `bikini|swim ?suit|swimwear|lingerie|bra`},
 	{"saree", `saree|sari|saari|sadi`},
 	{"suit", `pant ?suit|suit|formals`},
@@ -84,6 +88,22 @@ var notAsk = regexp.MustCompile(`\b(don'?t|do not|never|mat|na) (wear|pehen\w*|p
 	// Up to two words between ("i am going to wear"); "i want you to wear" (three) is still a request.
 	`\b(i|i'll|ill|i will|i'm|im|i am|i'd|we|we'll|we will)\s+([\w'-]+\s+){0,2}(wear|put on|change into|try on|switch to)\b|` +
 	`\b(pehen|pehn|pahen|pahan)\w*(unga|ungi|enge)\b`)
+
+// revertAsk: the user asks her to change back into her usual look ("change
+// back", "wear your usual outfit", "purane kapde pehen lo").
+var revertAsk = regexp.MustCompile(`\b(change|switch) back\b|` +
+	`\b(wear|put on|back in|back into|back to)\s+(your|ur|the)?\s*(usual|normal|old|regular|previous|original|own)\s+(look|outfit|clothes|dress|style)\b|` +
+	`\b(wapas|vapas)\s+(change|badal\w*)|` +
+	`\b(purane|pehle wale|pehle wala|normal|usual)\s+(kapde|kapdo|outfit|look|dress)\s+([\w'-]+\s+)?(pehen|pehn|pahen|pahan)\w*`)
+
+// notRevert: the user (or "we") will change back, not her.
+var notRevert = regexp.MustCompile(`\b(i|i'll|ill|i will|i'm|im|i am|we|we'll|we will)\s+([\w'-]+\s+){0,2}(change|switch) back\b`)
+
+// isRevertRequest reports whether the user asks her to change back.
+func isRevertRequest(text string) bool {
+	t := strings.ToLower(text)
+	return !notAsk.MatchString(t) && !notRevert.MatchString(t) && revertAsk.MatchString(t)
+}
 
 // outfitColorWords maps colour words (English and Hinglish) to the palette
 // (companion.OutfitColors). Checked in order: "navy" before "blue".
@@ -152,6 +172,8 @@ type outfitPlan struct {
 	outfit, color string
 	// change: she goes to change (otherwise she only answers, per note).
 	change bool
+	// revert: she changes back into her usual look (the asked outfit is dropped).
+	revert bool
 	// note replaces her simulated state in the reply prompt.
 	note string
 }
@@ -195,8 +217,9 @@ func colorName(hex string) string {
 // planOutfit decides what to do with a message that asks for an outfit.
 // nil: not an outfit request, or she is already changing.
 func (s *Service) planOutfit(ctx context.Context, user *auth.User, content string) *outfitPlan {
+	revert := isRevertRequest(content)
 	outfit, color, ok := outfitRequest(content)
-	if !ok {
+	if !ok && !revert {
 		return nil
 	}
 	now := time.Now()
@@ -213,6 +236,19 @@ func (s *Service) planOutfit(ctx context.Context, user *auth.User, content strin
 	if err != nil {
 		s.Log.Warn("outfit request: today's look", "err", err)
 		return nil
+	}
+	if revert {
+		usual, err := companion.UsualLook(ctx, s.DB, user.ID, comp.Appearance, now)
+		if err != nil {
+			s.Log.Warn("outfit request: usual look", "err", err)
+			return nil
+		}
+		name := lookName(usual.Outfit, usual.OutfitColor)
+		if today.Source != companion.LookAsked {
+			return &outfitPlan{outfit: usual.Outfit, color: usual.OutfitColor, note: fmt.Sprintf(outfitAlreadyNote, "your usual look ("+name+")")}
+		}
+		return &outfitPlan{outfit: usual.Outfit, color: usual.OutfitColor, change: true, revert: true,
+			note: fmt.Sprintf(outfitGoNote, "your usual look again ("+name+")")}
 	}
 	if slices.Contains(companion.AdultOutfits, outfit) && !user.AgeVerified {
 		return &outfitPlan{outfit: outfit, note: fmt.Sprintf(outfitDeclineNote, withArticle(outfitNames[outfit]))}
@@ -235,6 +271,8 @@ type outfitPayload struct {
 	UserID string `json:"user_id"`
 	Outfit string `json:"outfit"`
 	Color  string `json:"color"`
+	// Revert: back to her usual look; Outfit and Color only name it in her message.
+	Revert bool `json:"revert,omitempty"`
 }
 
 // startChange puts her in "Getting changed" and queues the change. The
@@ -246,7 +284,7 @@ func (s *Service) startChange(ctx context.Context, userID string, p *outfitPlan)
 		s.Log.Warn("outfit change: set state", "err", err)
 		return
 	}
-	payload, _ := json.Marshal(outfitPayload{UserID: userID, Outfit: p.outfit, Color: p.color})
+	payload, _ := json.Marshal(outfitPayload{UserID: userID, Outfit: p.outfit, Color: p.color, Revert: p.revert})
 	if err := jobs.Enqueue(ctx, s.DB, jobs.KindOutfitChange, payload, "outfit:"+userID, delay); err != nil {
 		s.Log.Warn("outfit change: enqueue", "err", err)
 		if err := rhythm.EndAppOverride(ctx, s.DB, userID, rhythm.KindChanging, time.Now()); err != nil {
@@ -262,18 +300,28 @@ func (s *Service) OutfitChange(ctx context.Context, payload json.RawMessage) err
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return err
 	}
-	if !slices.Contains(companion.Outfits, p.Outfit) {
-		return fmt.Errorf("unknown outfit %q", p.Outfit)
-	}
 	now := time.Now()
-	if err := companion.SetTodayLook(ctx, s.DB, p.UserID, p.Outfit, p.Color, now); err != nil {
-		return err
+	if p.Revert {
+		if err := companion.ClearTodayLook(ctx, s.DB, p.UserID); err != nil {
+			return err
+		}
+	} else {
+		if !slices.Contains(companion.Outfits, p.Outfit) {
+			return fmt.Errorf("unknown outfit %q", p.Outfit)
+		}
+		if err := companion.SetTodayLook(ctx, s.DB, p.UserID, p.Outfit, p.Color, now); err != nil {
+			return err
+		}
 	}
 	if err := rhythm.EndAppOverride(ctx, s.DB, p.UserID, rhythm.KindChanging, now); err != nil {
 		return err
 	}
 	// Saying so is a nice extra: the change itself is done.
-	if _, err := s.generateUnprompted(ctx, p.UserID, "activity", "changed", lookName(p.Outfit, p.Color)); err != nil {
+	look := lookName(p.Outfit, p.Color)
+	if p.Revert {
+		look = "your usual look (" + look + ")"
+	}
+	if _, err := s.generateUnprompted(ctx, p.UserID, "activity", "changed", look); err != nil {
 		s.Log.Warn("outfit change: message", "err", err)
 	}
 	return nil

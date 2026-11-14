@@ -312,7 +312,7 @@ func (s *Service) buildRequestWith(ctx context.Context, user *auth.User, conv *C
 		pres = presence(rc, user.ID)
 	}
 	in := persona.Input{Companion: comp, UserName: user.DisplayName, Memories: mems, Moments: moments, Presence: pres, Summary: summary,
-		Now: time.Now(), Timezone: tz, CareMode: care}
+		Now: time.Now(), Timezone: tz, CareMode: care, Wearing: s.wearing(ctx, user.ID, comp, rc)}
 	system := persona.System(s.PromptStyle, in)
 	pctx := persona.Context(s.PromptStyle, in)
 
@@ -536,4 +536,20 @@ func presence(c rhythm.Config, userID string) string {
 		return "In your simulated routine you were on a short break and are back now."
 	}
 	return ""
+}
+
+// wearing is what the app shows her in right now, for the prompt: today's
+// look, or the bedsheet while she sleeps (surprise looks, drawn by the
+// frontend from her sleep state). "" if it cannot be worked out.
+func (s *Service) wearing(ctx context.Context, userID string, comp *companion.Companion, rc rhythm.Config) string {
+	now := time.Now()
+	if comp.Appearance.SurpriseLooks && rhythm.Current(rc.Settings, userID, now, nil).State == rhythm.Sleeping {
+		return lookName(companion.OutfitSheet, "")
+	}
+	l, err := companion.TodayLook(ctx, s.DB, userID, comp.Appearance, now)
+	if err != nil {
+		s.Log.Warn("prompt: today's look", "err", err)
+		return ""
+	}
+	return lookName(l.Outfit, l.OutfitColor)
 }

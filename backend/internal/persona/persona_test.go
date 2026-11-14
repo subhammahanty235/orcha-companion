@@ -138,10 +138,10 @@ func TestCompactTimeLine(t *testing.T) {
 
 func TestCompactContextOrderAndNoEmptyState(t *testing.T) {
 	now := time.Date(2026, 11, 10, 15, 23, 0, 0, time.UTC)
-	in := Input{Now: now, Timezone: "UTC", CareMode: true,
+	in := Input{Now: now, Timezone: "UTC", CareMode: true, Wearing: "a wine red saree",
 		Presence: "In your simulated routine you were on a short break and are back now.",
 		Memories: []memory.Memory{{Content: "User's sister is Priya."}}}
-	want := "time: tue 15:23, afternoon\nstate: back from a short break\nfacts: User's sister is Priya\nmood: soft and caring, he shared something serious"
+	want := "time: tue 15:23, afternoon\nstate: back from a short break\nwearing: a wine red saree\nfacts: User's sister is Priya\nmood: soft and caring, he shared something serious"
 	if got := Context(StyleCompact, in); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
