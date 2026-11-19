@@ -16,7 +16,8 @@ import (
 // you happy", "tumhe khush dekhna hai"), she switches into a bikini in her
 // skin tone for the rest of her day. It is an adult look the app picks, so it
 // needs an age-verified account with SurpriseLooks on, like her other
-// self-picked adult looks. An outfit the user asked for today wins over it.
+// self-picked adult looks. Like any outfit request, it works from whatever she
+// has on, an outfit asked for earlier in the day included.
 
 const moodOutfit = "bikini"
 
@@ -66,7 +67,8 @@ func (s *Service) moodLook(ctx context.Context, user *auth.User, userText, reply
 		s.Log.Warn("mood look: today's look", "err", err)
 		return nil
 	}
-	if today.Source == companion.LookAsked || (today.Outfit == moodOutfit && strings.EqualFold(today.OutfitColor, color)) {
+	// She can switch from any look, a custom one asked for in chat too; only not into the one she has on.
+	if today.Outfit == moodOutfit && strings.EqualFold(today.OutfitColor, color) {
 		return nil
 	}
 	if err := companion.SetTodayLook(ctx, s.DB, user.ID, moodOutfit, color, now); err != nil {

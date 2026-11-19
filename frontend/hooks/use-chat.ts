@@ -33,10 +33,13 @@ export function useChat({
   onPaused,
   onUnprompted,
   onLook,
+  onReply,
 }: {
   onReplyingChange?: (v: boolean) => void;
   /** Called when she changes her look after a reply. */
   onLook?: (today: Look) => void;
+  /** Called with her finished reply. */
+  onReply?: (message: Message) => void;
   onPaused?: () => void;
   /** Called with messages she sent on her own (proactive or activity) that arrived by polling. */
   onUnprompted?: (messages: Message[]) => void;
@@ -132,8 +135,11 @@ export function useChat({
           setMessages((cur) => merge(cur.filter((m) => m.id !== temp), [e.data.message]));
           break;
         case "reply_start":
+          setMessages((cur) => merge(cur, [e.data.message]));
+          break;
         case "reply_done":
           setMessages((cur) => merge(cur, [e.data.message]));
+          onReply?.(e.data.message);
           break;
         case "delta":
           setMessages((cur) => cur.map((m) => (m.id === e.data.id ? { ...m, content: m.content + e.data.text } : m)));
@@ -160,7 +166,7 @@ export function useChat({
           break;
       }
     },
-    [onPaused, onLook],
+    [onPaused, onLook, onReply],
   );
 
   /** Sends a message. Returns false if it was not accepted (so the composer keeps the text). */

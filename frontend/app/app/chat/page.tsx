@@ -31,20 +31,23 @@ function dayLabel(iso: string) {
 const STARTERS = ["Hey! How's your day going?", "Tell me something about you I don't know yet.", "I had the weirdest day…"];
 
 export default function ChatPage() {
-  const { companion, setCompanion, ai, availability, setReplying, presence, refreshPresence, asleep } = useCompanion();
+  const { companion, setCompanion, ai, availability, setReplying, presence, refreshPresence, asleep, reactTo } = useCompanion();
   const { user, refresh } = useSession();
   const onUnprompted = useCallback(
     (msgs: Message[]) => {
       void refreshPresence();
+      // Her avatar reacts to what she says on her own too.
+      if (msgs.length) reactTo(msgs[msgs.length - 1].content);
       // Quiet hours can silence notifications; the message is in the chat either way.
       if (document.visibilityState === "visible" || (presence?.quiet_now && presence.suppress_notifications)) return;
       const m = msgs[msgs.length - 1];
       notify(companion?.name ?? "New message", m.content);
     },
-    [companion?.name, presence, refreshPresence],
+    [companion?.name, presence, refreshPresence, reactTo],
   );
+  const onReply = useCallback((m: Message) => reactTo(m.content), [reactTo]);
   const onLook = useCallback((today: Look) => companion && setCompanion({ ...companion, today }), [companion, setCompanion]);
-  const chat = useChat({ onReplyingChange: setReplying, onPaused: refresh, onUnprompted, onLook });
+  const chat = useChat({ onReplyingChange: setReplying, onPaused: refresh, onUnprompted, onLook, onReply });
   const scroller = useRef<HTMLDivElement>(null);
   const topSentinel = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);

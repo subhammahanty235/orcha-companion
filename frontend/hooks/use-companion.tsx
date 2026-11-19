@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Emote } from "@/components/avatar/avatar-model";
 import { api, errorMessage } from "@/lib/api";
+import { emoteFor } from "@/lib/emote";
 import { presenceCopy } from "@/lib/presence";
 import type { AIStatus, Availability, Companion } from "@/types";
 
@@ -28,6 +30,10 @@ type CompanionValue = {
   asleep: boolean;
   setPresence: (a: Availability) => void;
   refreshPresence: () => Promise<void>;
+  /** Her emote for the message she just sent; `at` makes each one play, even the same emote twice. */
+  emote: { kind: Emote; at: number } | null;
+  /** Shows the emote that fits a message she sent (lib/emote.ts). */
+  reactTo: (text: string) => void;
 };
 
 const Ctx = createContext<CompanionValue | null>(null);
@@ -38,6 +44,8 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
   const [presence, setPresence] = useState<Availability | null>(null);
+  const [emote, setEmote] = useState<CompanionValue["emote"]>(null);
+  const reactTo = useCallback((text: string) => setEmote({ kind: emoteFor(text), at: Date.now() }), []);
   const wasReplying = useRef(false);
 
   const reload = useCallback(async () => {
@@ -121,9 +129,9 @@ export function CompanionProvider({ children }: { children: ReactNode }) {
     const availabilityLabel = !ai?.configured ? "Not connected" : offline ? "Offline" : replying ? "Typing…" : presenceCopy(presence).label;
     return {
       companion, ai, offline, error, setCompanion, reload, replying, setReplying, availability, availabilityLabel,
-      presence, setPresence, refreshPresence, asleep: state === "sleeping",
+      presence, setPresence, refreshPresence, asleep: state === "sleeping", emote, reactTo,
     };
-  }, [companion, ai, error, reload, replying, presence, refreshPresence]);
+  }, [companion, ai, error, reload, replying, presence, refreshPresence, emote, reactTo]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

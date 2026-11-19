@@ -2,14 +2,14 @@
 
 import { Sparkles } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useCompanionMaybe } from "@/hooks/use-companion";
 import { useSession } from "@/hooks/use-session";
 import { withoutAdultOptions } from "@/lib/options";
 import { cn } from "@/lib/utils";
 import type { Appearance } from "@/types";
 import type { BadgeStatus } from "@/hooks/use-companion";
-import type { Gesture, Mood, Reaction } from "./avatar-model";
+import type { Emote, Gesture, Mood, Reaction } from "./avatar-model";
 import type { Framing } from "./avatar-scene";
 
 // WebGL only runs in the browser, so the scene is loaded client-side.
@@ -20,6 +20,9 @@ const AvatarScene = dynamic(() => import("./avatar-scene"), {
 
 /** How long she stays hidden while changing outfit: as long as the fade-out, so the swap is never seen. */
 const SWAP_MS = 1000;
+
+/** How long each emote holds before she relaxes. */
+const EMOTE_MS: Record<Emote, number> = { happy: 2400, shy: 4000, angry: 3600, sad: 4000, surprised: 2600 };
 
 function AvatarLoading() {
   return (
@@ -78,19 +81,21 @@ export function CompanionAvatar({
   // While she replies she is awake, whatever her routine says.
   const mood: Mood = replying || !state || state === "available" ? "awake" : state === "busy" || state === "away" ? "away" : state;
   const [reaction, setReaction] = useState<Reaction>("idle");
-  const was = useRef(false);
+  // Thinking while she replies; back to idle if the reply ends without an emote (it failed).
   useEffect(() => {
-    let t: number | undefined;
-    if (replying) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setReaction("thinking");
-    } else if (was.current) {
-      setReaction("happy");
-      t = window.setTimeout(() => setReaction("idle"), 2400);
-    }
-    was.current = replying;
-    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (replying) setReaction("thinking");
+    else setReaction((r) => (r === "thinking" ? "idle" : r));
   }, [replying]);
+  // Her emote for each message she sends (it lands just before replying ends, so it wins).
+  const emote = reactive ? ctx?.emote : null;
+  useEffect(() => {
+    if (!emote) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReaction(emote.kind);
+    const t = window.setTimeout(() => setReaction("idle"), EMOTE_MS[emote.kind]);
+    return () => window.clearTimeout(t);
+  }, [emote]);
   return (
     <div className={cn("relative h-full w-full", className)}>
       {glow && <div aria-hidden className="glow-backdrop pointer-events-none absolute inset-0" />}

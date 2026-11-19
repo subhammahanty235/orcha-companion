@@ -197,16 +197,30 @@ const EYE_YAW = 0.35;
 const EYE_PITCH = Math.PI / 2 + 0.1;
 
 /** A mature almond-shaped anime eye. Drawn for the viewer's right eye; flip mirrors it. */
-type EyeKind = "open" | "closed" | "happy";
+/**
+ * open, closed, happy: everyday eyes. The emote eyes are open eyes with a
+ * lowered lid and their own brow: angry (narrowed, brows pulled down to the
+ * nose), sad (drooping lids, inner brows raised), shy (half-lowered lids) and
+ * wide (surprised: brows raised high).
+ */
+type EyeKind = "open" | "closed" | "happy" | "angry" | "sad" | "shy" | "wide";
+const EYE_KINDS: EyeKind[] = ["open", "closed", "happy", "angry", "sad", "shy", "wide"];
 
-function drawEye(ctx: CanvasRenderingContext2D, iris: string, brow: string, flip: boolean, kind: EyeKind) {
-  const S = 256;
-  ctx.clearRect(0, 0, S, S);
+/** Brow per eye kind: turn (positive raises the inner end, by the nose) and lift. */
+const BROW: Partial<Record<EyeKind, { turn: number; lift: number }>> = {
+  angry: { turn: -0.32, lift: 8 },
+  sad: { turn: 0.3, lift: -4 },
+  shy: { turn: 0.14, lift: -2 },
+  wide: { turn: 0.04, lift: -16 },
+};
+
+function drawBrow(ctx: CanvasRenderingContext2D, brow: string, kind: EyeKind) {
+  const b = BROW[kind] ?? { turn: 0, lift: 0 };
   ctx.save();
-  if (flip) {
-    ctx.translate(S, 0);
-    ctx.scale(-1, 1);
-  }
+  // Turned about its middle.
+  ctx.translate(136, 52 + b.lift);
+  ctx.rotate(b.turn);
+  ctx.translate(-136, -52);
   // Brow: slim, tapered, gently angled.
   ctx.fillStyle = brow;
   ctx.beginPath();
@@ -216,9 +230,62 @@ function drawEye(ctx: CanvasRenderingContext2D, iris: string, brow: string, flip
   ctx.quadraticCurveTo(132, 46, 70, 72);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Lowers the upper lid for the emote eyes: erases the eye above the new lid
+ * line (the skin shows through the decal) and draws the lash along it.
+ */
+function lowerLid(ctx: CanvasRenderingContext2D, kind: EyeKind, lash: string) {
+  // The new lid line, from the inner corner to the outer one.
+  const line: Partial<Record<EyeKind, (p: CanvasRenderingContext2D) => void>> = {
+    // Narrowed, lowest by the nose.
+    angry: (p) => {
+      p.moveTo(56, 146);
+      p.quadraticCurveTo(140, 124, 218, 104);
+    },
+    // Drooping towards the outer corner.
+    sad: (p) => {
+      p.moveTo(58, 132);
+      p.quadraticCurveTo(140, 104, 218, 130);
+    },
+    // Half-lowered, looking down.
+    shy: (p) => {
+      p.moveTo(58, 152);
+      p.bezierCurveTo(84, 128, 162, 118, 216, 136);
+    },
+  };
+  const draw = line[kind];
+  if (!draw) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.beginPath();
+  draw(ctx);
+  ctx.lineTo(256, 0);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = lash;
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  draw(ctx);
+  ctx.stroke();
+}
+
+function drawEye(ctx: CanvasRenderingContext2D, iris: string, brow: string, flip: boolean, kind: EyeKind) {
+  const S = 256;
+  ctx.clearRect(0, 0, S, S);
+  ctx.save();
+  if (flip) {
+    ctx.translate(S, 0);
+    ctx.scale(-1, 1);
+  }
 
   const lash = "#1f1416";
-  if (kind !== "open") {
+  if (kind === "closed" || kind === "happy") {
     ctx.strokeStyle = lash;
     ctx.lineWidth = 8;
     ctx.beginPath();
@@ -237,6 +304,7 @@ function drawEye(ctx: CanvasRenderingContext2D, iris: string, brow: string, flip
       ctx.quadraticCurveTo(135, 184, 214, 132);
       ctx.stroke();
     }
+    drawBrow(ctx, brow, kind);
     ctx.restore();
     return;
   }
@@ -346,13 +414,18 @@ function drawEye(ctx: CanvasRenderingContext2D, iris: string, brow: string, flip
   ctx.beginPath();
   ctx.arc(63, 152, 4, 0, Math.PI * 2);
   ctx.fill();
+  lowerLid(ctx, kind, lash);
+  drawBrow(ctx, brow, kind);
   ctx.restore();
 }
+
+/** soft: resting lips. The emote mouths: pout (angry), frown (sad), o (surprised), wavy (shy). */
+type MouthKind = "soft" | "smile" | "happy" | "pout" | "frown" | "o" | "wavy";
 
 export type Expression = {
   eyeL: EyeKind;
   eyeR: EyeKind;
-  mouth: "soft" | "smile" | "happy";
+  mouth: MouthKind;
   blush: number;
 };
 
@@ -365,12 +438,11 @@ function Eyes({ iris, brow, face, expr }: { iris: string; brow: string; face: Fa
     [face],
   );
   const tex = useMemo(() => {
-    const make = (flip: boolean) =>
-      ({
-        open: canvasTexture(256, 256, (c) => drawEye(c, iris, brow, flip, "open")),
-        closed: canvasTexture(256, 256, (c) => drawEye(c, iris, brow, flip, "closed")),
-        happy: canvasTexture(256, 256, (c) => drawEye(c, iris, brow, flip, "happy")),
-      }) satisfies Record<EyeKind, THREE.Texture>;
+    const make = (flip: boolean) => {
+      const out = {} as Record<EyeKind, THREE.Texture>;
+      for (const k of EYE_KINDS) out[k] = canvasTexture(256, 256, (c) => drawEye(c, iris, brow, flip, k));
+      return out;
+    };
     return { left: make(true), right: make(false) };
   }, [iris, brow]);
   const left = useRef<THREE.MeshBasicMaterial>(null);
@@ -477,6 +549,58 @@ function FaceDetails({ geo, skin, mole, expr }: { geo: THREE.BufferGeometry; ski
         c.moveTo(30, 19);
         c.quadraticCurveTo(64, 26, 98, 19);
         c.quadraticCurveTo(64, 64, 30, 19);
+        c.stroke();
+      }),
+      pout: canvasTexture(128, 64, (c) => {
+        // Angry pout: small pressed lips, corners turned down.
+        c.fillStyle = lip;
+        c.beginPath();
+        c.moveTo(44, 34);
+        c.quadraticCurveTo(64, 24, 84, 34);
+        c.quadraticCurveTo(64, 46, 44, 34);
+        c.fill();
+        c.strokeStyle = shade(lip, -0.36);
+        c.lineWidth = 2.8;
+        c.beginPath();
+        c.moveTo(40, 36);
+        c.quadraticCurveTo(64, 24, 88, 36);
+        c.stroke();
+      }),
+      frown: canvasTexture(128, 64, (c) => {
+        // Sad: a soft downturned line over a thin lower lip.
+        c.fillStyle = shade(lip, 0.04);
+        c.beginPath();
+        c.moveTo(40, 36);
+        c.quadraticCurveTo(64, 28, 88, 36);
+        c.quadraticCurveTo(64, 44, 40, 36);
+        c.fill();
+        c.strokeStyle = shade(lip, -0.34);
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(34, 38);
+        c.quadraticCurveTo(64, 24, 94, 38);
+        c.stroke();
+      }),
+      o: canvasTexture(128, 64, (c) => {
+        // Surprised: a small open "o".
+        c.fillStyle = "#8f3442";
+        c.beginPath();
+        c.ellipse(64, 32, 10, 13, 0, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = shade(lip, -0.36);
+        c.lineWidth = 3;
+        c.stroke();
+      }),
+      wavy: canvasTexture(128, 64, (c) => {
+        // Shy: a tiny wobbly line.
+        c.strokeStyle = shade(lip, -0.34);
+        c.lineWidth = 2.6;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(42, 32);
+        c.bezierCurveTo(48, 26, 54, 26, 58, 32);
+        c.bezierCurveTo(62, 38, 68, 38, 72, 32);
+        c.bezierCurveTo(76, 26, 82, 26, 86, 32);
         c.stroke();
       }),
       nose: canvasTexture(48, 48, (c) => {
@@ -2564,7 +2688,9 @@ function Necklace({ torso }: { torso: Profile }) {
 // ------------------------------------------------------------- avatar
 
 export type Gesture = "none" | "wave" | "cheek" | "peace" | "wink" | "smile";
-export type Reaction = "idle" | "thinking" | "happy";
+/** How she reacts to a message she sends (lib/emote.ts picks it). */
+export type Emote = "happy" | "shy" | "angry" | "sad" | "surprised";
+export type Reaction = "idle" | "thinking" | Emote;
 /** Her simulated state: changes how lively she looks. */
 export type Mood = "awake" | "away" | "resting" | "sleeping";
 
@@ -2638,6 +2764,8 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
         play("wave");
       }
       if (active.current && t > active.current.until) active.current = null;
+      // An emote holds her face: no idle gesture over it.
+      if (reaction !== "idle" && reaction !== "thinking") active.current = null;
       if (!active.current && reaction === "idle" && t > nextIdle.current) {
         if (mood === "awake") play(IDLE[Math.floor(Math.random() * IDLE.length)]);
         else if (mood === "resting") play("smile"); // sleepy and soft: only small smiles
@@ -2661,6 +2789,41 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
       e.mouth = "happy";
       e.blush = 1;
       tilt = 0.08;
+    }
+    // Emotes also turn her head (applied below with lookAside).
+    let emoteAside = 0;
+    switch (reaction) {
+      case "shy":
+        // Eyes down, full blush, hand to her cheek, head dipped and turned away.
+        e.eyeL = e.eyeR = "shy";
+        e.mouth = "wavy";
+        e.blush = 1;
+        left = POSES.cheek(-1);
+        tilt = -0.14;
+        nod = 0.12;
+        emoteAside = 0.22;
+        break;
+      case "angry":
+        // "Hmph": brows down, a pout, chin up and looking away.
+        e.eyeL = e.eyeR = "angry";
+        e.mouth = "pout";
+        e.blush = 0.55;
+        nod = -0.06;
+        emoteAside = 0.3;
+        break;
+      case "sad":
+        e.eyeL = e.eyeR = "sad";
+        e.mouth = "frown";
+        e.blush = 0.4;
+        tilt = 0.1;
+        nod = 0.14;
+        break;
+      case "surprised":
+        e.eyeL = e.eyeR = "wide";
+        e.mouth = "o";
+        e.blush = 0.8;
+        nod = -0.08;
+        break;
     }
     switch (g) {
       case "wave":
@@ -2694,7 +2857,7 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
         tilt = 0.05;
         break;
     }
-    let lookAside = 0;
+    let lookAside = emoteAside;
     if (asleep && !forced) {
       e.eyeL = e.eyeR = "closed";
       e.mouth = "soft";
@@ -2713,8 +2876,9 @@ export function AvatarModel({ appearance, animate = true, followPointer = true, 
       const blinking = phase > 0 && phase < long;
       if (phase >= long) nextBlink.current = t + (mood === "resting" ? 1.8 : 2.5) + Math.random() * 3;
       if (blinking) {
-        if (e.eyeL === "open") e.eyeL = "closed";
-        if (e.eyeR === "open") e.eyeR = "closed";
+        // Any open eye blinks, the emote eyes too; smiling eyes are already shut.
+        if (e.eyeL !== "happy") e.eyeL = "closed";
+        if (e.eyeR !== "happy") e.eyeR = "closed";
       }
     }
     expr.current = e;
