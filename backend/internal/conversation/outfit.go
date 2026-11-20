@@ -87,7 +87,10 @@ var outfitAsk = func() []struct {
 var notAsk = regexp.MustCompile(`\b(don'?t|do not|never|mat|na) (wear|pehen\w*|put on)\b|` +
 	// Up to two words between ("i am going to wear"); "i want you to wear" (three) is still a request.
 	`\b(i|i'll|ill|i will|i'm|im|i am|i'd|we|we'll|we will)\s+([\w'-]+\s+){0,2}(wear|put on|change into|try on|switch to)\b|` +
-	`\b(pehen|pehn|pahen|pahan)\w*(unga|ungi|enge)\b`)
+	`\b(pehen|pehn|pahen|pahan)\w*(unga|ungi|enge)\b|` +
+	// A question about what she did or usually does, not a request: "did u change into the grey sweater?",
+	// "have you put on the coat", "do you wear sarees?", "why did u wear that dress".
+	`\b(did|do|does|have|has|had|were|are)\s+(you|u)\s+(already\s+|ever\s+|really\s+|just\s+)?(wear|wore|worn|wearing|put on|change into|changed into|try on|tried on|switch to|switched to)\b`)
 
 // revertAsk: the user asks her to change back into her usual look ("change
 // back", "wear your usual outfit", "purane kapde pehen lo").

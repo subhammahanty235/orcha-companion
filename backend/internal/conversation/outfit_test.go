@@ -44,6 +44,16 @@ func TestOutfitRequest(t *testing.T) {
 		{"I bought a new coat today", "", "", false},
 		{"my sister wore a saree to the wedding", "", "", false},
 		{"what are you wearing?", "", "", false},
+		// Asks about what she did or usually does.
+		{"did u change into the grey sweater?", "", "", false},
+		{"have you put on the coat yet", "", "", false},
+		{"do you wear sarees often?", "", "", false},
+		{"why did u wear that dress yesterday", "", "", false},
+		{"are u wearing the black dress?", "", "", false},
+		// ...but polite requests still count.
+		{"can u change into the grey sweater?", "sweater", "", true},
+		{"would you wear a saree for me?", "saree", "", true},
+		{"will u put on the black dress?", "dress", "#1f1f24", true},
 		// Asks her not to.
 		{"don't wear a coat, it's hot", "", "", false},
 		// Asks to wear something that is not an outfit she has.

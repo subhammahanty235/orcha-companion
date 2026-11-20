@@ -53,3 +53,25 @@ func TestMinorCoded(t *testing.T) {
 		}
 	}
 }
+
+func TestFixHelplines(t *testing.T) {
+	res := "India: Tele-MANAS 14416 (free, 24/7) or emergency 112.\nElsewhere: findahelpline.com lists free, confidential helplines in your country."
+	fb := "india: tele-manas 14416 (free, 24/7) or emergency 112."
+	for in, want := range map[string]string{
+		// Real numbers stay.
+		"please call Tele-MANAS on 14416 right now":      "please call Tele-MANAS on 14416 right now",
+		"i'm here\nif u're in danger call emergency 112": "i'm here\nif u're in danger call emergency 112",
+		// Invented ones go, the real line comes in once.
+		"call Tele-MANAS 14416\nor the AADHAAR helpline 18002585": "call Tele-MANAS 14416\n" + fb,
+		"i'm worried\ncall the helpline 1800-599-0019":            "i'm worried\n" + fb,
+		"helpline 9152987821\nhotline 022 2754 6669":              fb,
+		// Not about a helpline: numbers are fine.
+		"my number is 98765 43210 lol":      "my number is 98765 43210 lol",
+		"see u at 10:30, emergency meeting": "see u at 10:30, emergency meeting",
+		"no helpline needed, just 2 of us":  "no helpline needed, just 2 of us",
+	} {
+		if got := FixHelplines(in, res); got != want {
+			t.Errorf("FixHelplines(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

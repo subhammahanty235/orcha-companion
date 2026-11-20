@@ -14,6 +14,7 @@ import (
 	"github.com/subhammahanty235/orcha-companion/backend/internal/auth"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/persona"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/rhythm"
+	"github.com/subhammahanty235/orcha-companion/backend/internal/safety"
 	"github.com/subhammahanty235/orcha-companion/backend/internal/vault"
 )
 
@@ -107,12 +108,30 @@ func (z *Summarizer) Run(ctx context.Context, payload json.RawMessage) error {
 		fmt.Fprintf(&b, "(%s %s) %s: %s\n", strings.ToLower(t.Format("Mon")), t.Format("15:04"), who,
 			strings.ReplaceAll(strings.TrimSpace(l.Text), "\n", " / "))
 	}
-	out, err := ai.Collect(ctx, z.Provider, ai.ChatRequest{System: summarySystem,
-		Messages: []ai.Message{{Role: ai.RoleUser, Content: b.String()}}, MaxTokens: 200})
+	req := ai.ChatRequest{System: summarySystem, Messages: []ai.Message{{Role: ai.RoleUser, Content: b.String()}}, MaxTokens: 200}
+	out, err := ai.Collect(ctx, z.Provider, req)
 	if err != nil {
 		return err
 	}
-	enc, err := v.Seal(ctx, p.UserID, vault.Summary, strings.TrimSpace(out))
+	out = strings.TrimSpace(out)
+	// A summary is read on every later reply, so an invented detail sticks.
+	// One more try on a problem, then the invented sentences are dropped.
+	if prob := summaryProblem(out, b.String()); prob != "" {
+		t := 0.7
+		req.Temperature = &t
+		again, err := ai.Collect(ctx, z.Provider, req)
+		again = strings.TrimSpace(again)
+		if err == nil && summaryProblem(again, b.String()) == "" {
+			out = again
+		} else {
+			out = dropInvented(out, b.String())
+			if out == "" {
+				out = summary // nothing safe to add; keep the old summary
+			}
+		}
+		z.Svc.Log.Info("summary rewritten", "problem", prob, "user", p.UserID)
+	}
+	enc, err := v.Seal(ctx, p.UserID, vault.Summary, out)
 	if err != nil {
 		return err
 	}
@@ -229,6 +248,7 @@ func (s *Service) generateUnprompted(ctx context.Context, userID, kind, occasion
 	if retried {
 		s.Log.Info("regenerated a repeated unprompted message", "occasion", occasion)
 	}
+	text = safety.FixHelplines(text, s.Resources)
 	if text == "" || persona.EstimateTokens(text) > 200 {
 		return nil, &ai.Error{Kind: ai.KindEmpty, Message: "unprompted message empty or too long"}
 	}

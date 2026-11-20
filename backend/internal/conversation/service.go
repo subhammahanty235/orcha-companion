@@ -433,6 +433,7 @@ func (s *Service) generate(ctx context.Context, user *auth.User, conv *Conversat
 		fail(ai.KindOf(err), err)
 		return
 	}
+	text = safety.FixHelplines(text, s.Resources)
 	if text == "" {
 		fail(ai.KindEmpty, errors.New("empty reply"))
 		return

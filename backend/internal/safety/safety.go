@@ -113,3 +113,51 @@ const UnderageReply = "This app is only for adults (18+), so the chat is now pau
 	"If you are under 18, please close the app. If you need someone to talk to, " +
 	"you can call Childline 1098 in India or find a free helpline for young people at findahelpline.com.\n\n" +
 	"If this was a mistake, contact support to review your account."
+
+// The model sometimes invents a helpline next to the real one ("AADHAAR
+// helpline 18002585"). A wrong number in a crisis is worse than none, so a
+// bubble that names a helpline with a number not in the configured resources
+// is replaced by the first line of those resources.
+var (
+	helplineWordRe = regexp.MustCompile(`(?i)\b(help ?lines?|hot ?lines?|life ?lines?|tele-?manas|crisis (line|number)|toll[- ]free|emergency|childline|samaritans|aasra|vandrevala|icall|kiran|suicide prevention)\b`)
+	phoneRe        = regexp.MustCompile(`\+?\d[\d -]*\d`)
+)
+
+// digitsOf returns the digit runs of 3+ digits in s, with spaces and dashes removed.
+func digitsOf(s string) []string {
+	var out []string
+	for _, m := range phoneRe.FindAllString(s, -1) {
+		d := strings.NewReplacer(" ", "", "-", "", "+", "").Replace(m)
+		if len(d) >= 3 {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// FixHelplines replaces each line of reply that mentions a helpline with a
+// number not found in resources by the first line of resources (once).
+func FixHelplines(reply, resources string) string {
+	known := strings.Join(digitsOf(resources), " ")
+	fallback := strings.TrimSpace(strings.SplitN(resources, "\n", 2)[0])
+	var out []string
+	replaced := false
+	for _, line := range strings.Split(reply, "\n") {
+		bad := false
+		if helplineWordRe.MatchString(line) {
+			for _, d := range digitsOf(line) {
+				if !strings.Contains(known, d) {
+					bad = true
+					break
+				}
+			}
+		}
+		switch {
+		case !bad:
+			out = append(out, line)
+		case !replaced && fallback != "":
+			out, replaced = append(out, strings.ToLower(fallback)), true
+		}
+	}
+	return strings.Join(out, "\n")
+}
